@@ -1,1471 +1,3427 @@
-PROJECT_3_PLAN.md
-Project Name
+Project 4 — Real-Time Event-Driven Data Platform
 
-Financial Market Data Warehouse
+Master project guide / handoff for all future ChatGPT conversations
 
-Possible repository name:
+This file is the project's working North Star. Every future conversation that helps build this project should read this file and inspect the current repository state before proposing implementation work.
 
-financial-market-data-warehouse
-Project Status
-PLANNED — NOT STARTED
+Important: this guide is authoritative enough to prevent scope drift, but it is not a religion. If a decision written here stops serving the learning, portfolio, interview, or completion goals of the project, the assistant must raise a red flag and explain why. Do not keep a weak decision only because it appears in this document, and do not change a sound decision merely because another approach also exists.
 
-Project 2 is complete.
+0. Executive Summary
 
-Project 3 should introduce new Data Engineering concepts rather than repeat the previous CSV → Pandas → SQLite reporting architecture.
+Project name
 
-Project Purpose
+Project 4 — Real-Time Event-Driven E-commerce Data Platform
 
-Build a production-style Data Engineering pipeline that retrieves real financial-market data from an external API, preserves the raw responses, transforms and validates the data, loads it incrementally into PostgreSQL, and builds an analytical warehouse for historical market analysis.
+Primary goal
 
-The project should demonstrate:
+Build a compact but technically correct event-driven data platform that teaches the engineering concepts missing from Project 3.
 
-External API ingestion
-→ Raw data preservation
-→ Data normalization
-→ PostgreSQL
-→ Incremental loading
-→ Upserts
-→ Deduplication
-→ Pipeline state tracking
-→ Data warehouse modeling
-→ Analytical SQL
-→ Automated testing
-→ Docker
-→ Scheduled execution
-→ Professional documentation
+The project should demonstrate a different Data Engineering paradigm from the previous batch warehouse project:
 
-The main goal is both:
+Project 3
+Batch API ingestion
+    ↓
+Transform / Validate
+    ↓
+PostgreSQL staging
+    ↓
+Dimensional warehouse
+    ↓
+SQL analytics
 
-learn transferable Data Engineering concepts
-and
-build a strong portfolio project for technical recruiters
-Business Problem
+Project 4 should demonstrate:
 
-Financial data providers continuously publish new market observations.
-
-A useful data platform must answer:
-
-How do we load several years of historical data initially?
-How do we retrieve only new observations on later runs?
-How do we prevent duplicate price rows?
-How do we update an existing observation when the provider corrects it?
-How do we preserve the original API response for auditing and reprocessing?
-How do we model the data for efficient analytics?
-How do we recover safely from network or database failures?
-How do we make repeated pipeline execution idempotent?
-How do we track successful and failed pipeline runs?
-Planned Data Source
-
-Primary source:
-
-Twelve Data API
-
-Primary endpoint:
-
-/time_series
-
-Initial interval:
-
-1day
-
-Expected observation fields:
-
-datetime
-open
-high
-low
-close
-volume
-
-Expected metadata:
-
-symbol
-exchange
-currency
-exchange timezone
-instrument type
-MIC code, when available
-
-The API key must never be written directly into source code or committed to Git.
-
-It will be loaded from an environment variable.
-
-Mandatory Feasibility Gate
-
-Before building the full project, perform a small real-world API verification.
-
-The project proceeds with Twelve Data only if the free account successfully provides:
-
-daily historical OHLCV data
-for the selected US stocks or ETFs
-for a useful historical period
-without requiring payment
-
-Sprint 1 must verify:
-
-The API key works.
-/time_series is available on the free account.
-Selected symbols are available.
-Historical daily data is available.
-The returned fields match our planned model.
-The real account credit limits are visible and sufficient.
-The provider’s usage terms permit this personal portfolio use.
-Repeated development requests can remain safely inside the free allowance.
-
-Do not rely only on remembered or previously quoted limits.
-
-Record the actual limits shown in the user’s account at project start.
-
-If Twelve Data does not pass this gate, stop before designing provider-specific code and compare alternative sources.
-
-Initial Asset Scope
-
-Start with a small but meaningful configurable set.
-
-Proposed initial assets:
-
-AAPL
-MSFT
-NVDA
-AMZN
-GOOGL
-META
-JPM
-SPY
-QQQ
-
-This list is provisional.
-
-The final list will be chosen after verifying symbol access and free-plan capacity.
-
-The application must not hard-code business logic for these exact symbols.
-
-Symbols should eventually be configurable through:
-
-configuration file
-or
-environment variable
-Historical Scope
-
-Initial target:
-
-approximately five years of daily observations
-
-This should provide roughly:
-
-1,200–1,300 trading observations per asset
-
-The exact start date will be selected after the feasibility test.
-
-The project will use daily data rather than minute-level data because daily data is:
-
-large enough for meaningful engineering work
-easier to obtain within free limits
-suitable for incremental daily loading
-easier to analyze and test
-less likely to turn the project into a market-streaming system
-Out of Scope
-
-The first completed version will not attempt to provide:
-
-live trading
-investment recommendations
-automated buying or selling
-high-frequency data
-real-time WebSocket streaming
-machine-learning price prediction
-financial-advice features
-Spark
+Event Producer
+    ↓
 Kafka
-Kubernetes
-paid cloud infrastructure
-
-These exclusions keep the project focused on Data Engineering.
-
-High-Level Architecture
-Twelve Data API
-        ↓
-API Client
-        ↓
-Raw JSON Storage
-        ↓
-Parsing and Normalization
-        ↓
-Data Validation
-        ↓
-PostgreSQL Staging Layer
-        ↓
-Incremental Upsert Logic
-        ↓
-Analytical Warehouse
-        ↓
-SQL Analytics
-        ↓
-Reports / Charts / Portfolio Outputs
-
-Supporting concerns:
-
-Configuration
-Logging
-Retries
-Pipeline state
-Run history
-Automated tests
-Docker
-Scheduling
-Proposed Repository Structure
-
-The exact structure may change after the first architecture review.
-
-financial_market_data_warehouse/
-├── config/
-│   └── assets.example.yaml
-│
-├── data/
-│   └── raw/
-│       └── .gitkeep
-│
-├── sql/
-│   ├── schema/
-│   ├── staging/
-│   ├── warehouse/
-│   └── analytics/
-│
-├── src/
-│   ├── __init__.py
-│   ├── main.py
-│   ├── config.py
-│   ├── api_client.py
-│   ├── raw_storage.py
-│   ├── transform.py
-│   ├── validate.py
-│   ├── database.py
-│   ├── staging.py
-│   ├── incremental.py
-│   ├── warehouse.py
-│   ├── analytics.py
-│   ├── reports.py
-│   └── logging_config.py
-│
-├── tests/
-│   ├── conftest.py
-│   ├── fixtures/
-│   ├── test_api_client.py
-│   ├── test_transform.py
-│   ├── test_validate.py
-│   ├── test_incremental.py
-│   ├── test_database.py
-│   └── test_pipeline.py
-│
-├── reports/
-│
-├── .env.example
-├── .gitignore
-├── docker-compose.yml
-├── Dockerfile
-├── requirements.txt
-├── README.md
-└── pyproject.toml
-
-Do not create all modules automatically at the beginning.
-
-Files should be added only when their responsibility becomes necessary.
-
-Data Layers
-1. Source Layer
-
-External data returned by Twelve Data.
-
-The pipeline does not control its schema, availability, ordering, or data types.
-
-2. Raw Layer
+    ↓
+Consumer + Validation
+    ├── invalid / unsupported → DLQ
+    ↓
+Reliable processing
+    ↓
+Micro-batched Parquet
+    ↓
+DuckDB curated / analytical layer
 
-Store the original successful API response before transformation.
+Core learning themes
 
-Possible path structure:
+Event-driven architecture
 
-data/raw/
-└── twelve_data/
-    └── time_series/
-        └── YYYY/
-            └── MM/
-                └── DD/
-                    └── AAPL_<run_id>.json
+Message brokers / distributed event logs
 
-Raw storage provides:
+Kafka topics, records, partitions, keys, offsets, and consumer groups
 
-reproducibility
-debugging
-auditability
-replay without another API call
-protection against transformation bugs
-visibility into source-schema changes
+Ordering guarantees and their limits
 
-Raw files containing real market observations may remain local by default.
+At-most-once vs at-least-once delivery
 
-A small sanitized sample response may be committed under test fixtures.
+Manual offset management
 
-3. Staging Layer
+Replay after failure
 
-Staging tables represent normalized source data close to its original meaning.
+Duplicate delivery and logical duplicate events
 
-Provisional staging tables:
+Idempotency / deduplication strategy
 
-stg_assets
-stg_daily_prices
+Data contracts
 
-Possible stg_daily_prices fields:
+Schema versioning and schema evolution
 
-symbol
-price_date
-open_price
-high_price
-low_price
-close_price
-volume
-currency
-exchange
-source_name
-source_loaded_at
-raw_file_path
+Dead Letter Queues
 
-The staging layer should make source data queryable without yet imposing the final warehouse model.
+Micro-batching
 
-4. Warehouse Layer
+Parquet
 
-Provisional star schema:
+Partitioned analytical storage
 
-dim_asset
-dim_exchange
-dim_date
-fact_daily_market_price
+DuckDB query-on-files
 
-Supporting operational tables:
+Observability
 
-pipeline_run
-pipeline_state
+Failure testing
 
-The exact schema will be finalized only after learning:
+Engineering tradeoffs
 
-grain
-natural keys
-surrogate keys
-dimensions
-facts
-historical attributes
-idempotency requirements
-Preliminary Table Design
-dim_asset
+Planned effort
 
-Provisional grain:
+Expected total: approximately 40–70 hours
 
-one row per tracked financial instrument
+Planning target: approximately 50–55 hours
 
-Possible columns:
+This is not a requirement to fill 70 hours. If the project reaches its learning and portfolio goals earlier, stop. A finished, understood project is more valuable than endless polish.
 
-asset_key
-symbol
-asset_name
-asset_type
-currency
-exchange_key
-source_name
-is_active
-created_at
-updated_at
+Hard constraint
 
-asset_key will likely be a warehouse surrogate key.
+ZERO COST
 
-symbol is a source/business key and may not always be globally unique without exchange context.
+The core project must not require:
 
-dim_exchange
+Paid cloud infrastructure
 
-Provisional grain:
+A credit card
 
-one row per exchange
+Paid SaaS
 
-Possible columns:
+Paid APIs
 
-exchange_key
-exchange_name
-mic_code
-timezone
-country
-created_at
-updated_at
-dim_date
+Infrastructure with realistic accidental billing risk
 
-Provisional grain:
+Prefer local open-source components in Docker where appropriate.
 
-one row per calendar date
+1. Why This Project Exists
 
-Possible columns:
+Project 4 is not another generic portfolio repository.
 
-date_key
-full_date
-year
-quarter
-month
-month_name
-week_of_year
-day_of_month
-day_of_week
-day_name
-is_weekend
+Its job is to complement Project 3 and broaden the student's engineering range.
 
-Whether market-specific trading-day fields belong here will be decided during modeling.
+Project 3 already proves substantial competence in:
 
-fact_daily_market_price
+Python application structure
 
-Required grain:
-
-one row per asset per trading date
-
-Possible columns:
-
-asset_key
-date_key
-open_price
-high_price
-low_price
-close_price
-volume
-daily_return
-price_range
-source_loaded_at
-
-Candidate uniqueness rule:
-
-UNIQUE(asset_key, date_key)
-
-Derived measures such as daily_return may be:
-
-stored during transformation
-calculated in SQL views
-calculated only in analytical queries
-
-This decision must be taught and reviewed before implementation.
-
-pipeline_run
-
-Provisional grain:
-
-one row per pipeline execution
-
-Possible columns:
-
-run_id
-started_at
-finished_at
-status
-run_type
-requested_assets
-rows_extracted
-rows_inserted
-rows_updated
-rows_rejected
-error_message
-
-Possible statuses:
-
-running
-success
-failed
-partial
-pipeline_state
-
-Provisional grain:
-
-one row per data source and asset
-
-Possible columns:
-
-source_name
-symbol
-interval
-last_successful_date
-last_successful_run_id
-updated_at
-
-Its purpose is to support incremental extraction.
-
-Do not rely only on a local file to track the latest processed date.
-
-The database should be the main state source.
-
-Full Load Behavior
-
-The first successful run should:
-
-read configured assets
-→ request historical daily data
-→ preserve raw responses
-→ validate source structure
-→ normalize values
-→ load staging data
-→ populate dimensions
-→ populate fact data
-→ record pipeline run
-→ update pipeline state
-
-The initial load should be repeatable without creating duplicates.
-
-Incremental Load Behavior
-
-Later runs should:
-
-read the last successfully processed date per asset
-→ calculate the next required date
-→ request only the missing date range
-→ preserve the raw response
-→ normalize and validate new observations
-→ upsert staging rows
-→ upsert warehouse rows
-→ update state only after successful processing
-
-Important behavior:
-
-running the same extraction twice
-→ no duplicate fact rows
-
-The load must be idempotent.
-
-Upsert Strategy
-
-PostgreSQL will likely use:
-
-INSERT ... ON CONFLICT ... DO UPDATE
-
-The natural conflict key will likely be:
-
-symbol + price_date
-
-in staging, and:
-
-asset_key + date_key
-
-in the warehouse fact table.
-
-The exact SQL must not be written until the user has learned:
-
-unique constraints
-conflict targets
-excluded rows
-insert versus update behavior
-idempotency
-transaction boundaries
-Deduplication Strategy
-
-Duplicates may occur because of:
-
-repeated API responses
-overlapping requested date ranges
-retries
-replaying raw files
-corrected provider records
-implementation mistakes
-
-Deduplication should not rely only on Pandas drop_duplicates().
-
-Protection should exist at multiple levels:
-
-source-range planning
-+ transformation validation
-+ database unique constraints
-+ PostgreSQL upsert
-+ automated tests
-Transaction Strategy
-
-A successful run should avoid leaving inconsistent partial state.
-
-Potential transaction boundary:
-
-staging upsert
-→ dimension upsert
-→ fact upsert
-→ pipeline-state update
-
-These operations should ideally commit together for one asset or one logical batch.
-
-Raw-file writing occurs outside PostgreSQL and therefore requires separate failure reasoning.
-
-Transaction design will be taught before implementation.
-
-Data Validation
-
-Planned validation categories:
-
-Response-level validation
-HTTP request succeeded
-response is valid JSON
-API status is successful
-metadata exists
-values collection exists
-requested symbol matches returned symbol
-expected interval is returned
-Schema validation
-required keys exist
-unexpected structural changes are detected
-dates can be parsed
-numeric values can be converted
-empty responses are handled deliberately
-Market-data validation
-high_price >= low_price
-prices are non-negative
-volume is non-negative when present
-date is not duplicated for the same asset
-date is not unexpectedly in the future
-required OHLC values are present
-open, high, low, and close are internally plausible
-
-Do not silently delete invalid records.
-
-Rejected data should be visible through logs, reports, or a rejection structure.
-
-API Client Responsibilities
-
-api_client.py should eventually handle:
-
-base URL
-API key
-query parameters
-request timeout
-HTTP status handling
-provider-level error responses
-rate-limit responses
-retries for temporary failures
-response parsing
-provider-specific exceptions
-
-It should not:
-
-write directly to PostgreSQL
-create analytical reports
-calculate financial metrics
-contain warehouse logic
-Configuration
-
-Secrets:
-
-TWELVE_DATA_API_KEY
-POSTGRES_USER
-POSTGRES_PASSWORD
-POSTGRES_DB
-POSTGRES_HOST
-POSTGRES_PORT
-
-Non-secret settings may include:
-
-asset symbols
-historical start date
-interval
-raw-data folder
-request timeout
-retry count
-logging level
-
-Required files:
-
-.env
-→ local only, never committed
-
-.env.example
-→ committed with placeholder values
-
-The project must fail with a clear message when required configuration is missing.
+SQL
 
 PostgreSQL
 
-Project 3 should use PostgreSQL rather than SQLite.
+Relational database design
 
-Main learning goals:
+Dimensional modeling
 
-PostgreSQL connection management
-SQL data types
-schemas
-constraints
-transactions
-indexes
-ON CONFLICT
-analytical SQL
-database lifecycle through Docker Compose
+Batch ingestion
 
-Possible database schemas:
+ETL / ELT concepts
 
-staging
-warehouse
-analytics
-operations
+Incremental loading
 
-Do not introduce separate schemas until their value and syntax have been taught.
+Watermarks
+
+Provider corrections
+
+Idempotent database upserts
+
+Retries and exponential backoff
+
+Failure isolation
+
+Structured logging
+
+Pipeline state
+
+Pipeline run history
+
+pytest
+
+Database/integration tests
+
+GitHub Actions / CI basics
 
 Docker
 
-Docker should be introduced after the non-containerized pipeline logic is understood.
+Docker Compose
 
-Planned services:
+Local scheduling
 
-pipeline application
-PostgreSQL database
+Environment configuration
 
-Possible later addition:
+Documentation
 
-scheduler or orchestration service
+Architecture diagrams
 
-Docker goals:
+Therefore Project 4 should not spend most of its learning budget proving those same things again.
 
-reproducible environment
-consistent PostgreSQL setup
-simpler onboarding
-isolated services
-portfolio-quality execution
+They may still be used when useful, but they are no longer the main learning objective.
 
-Docker should not become the focus before the pipeline works locally.
+2. What Project 4 Must Not Become
 
-Scheduling
+The following directions are considered redundant or low-ROI by default.
 
-Initial scheduling options, in preferred order:
+Do not build another version of:
 
-A simple scheduled command or lightweight scheduler.
-GitHub Actions only if secrets and database availability make sense.
-Airflow only if the core project is complete and there is enough learning value.
+REST API
+    ↓
+Python
+    ↓
+Validation
+    ↓
+PostgreSQL
+    ↓
+Star schema
+    ↓
+SQL analytics
 
-Airflow is optional, not a mandatory requirement for the first completed version.
+with only a different business domain.
 
-A working, tested incremental pipeline is more important than adding an orchestration tool superficially.
+Changing:
 
-Analytical Requirements
+financial market API
 
-The warehouse should support meaningful SQL analysis.
+to:
 
-Planned analytics:
+weather API
 
-Price performance
-daily return
-monthly return
-cumulative return
-best and worst trading days
-highest and lowest closing price
-Trend analytics
-7-day moving average
-30-day moving average
-price compared with moving average
-rolling volume average
-Risk and volatility
-daily price range
-rolling volatility
-largest single-day moves
-drawdown from historical peak
-Asset comparison
-return by asset
-volatility by asset
-trading volume by asset
-monthly performance ranking
-correlation, only if appropriate and taught carefully
+does not create enough new engineering value.
 
-Prefer computing analytics through SQL and SQL views when that supports the warehouse-learning goal.
+These are not primary Project 4 goals
 
-Pandas should not automatically be used for every calculation.
+Another incremental polling pipeline
 
-Portfolio Outputs
+Another watermark implementation as the headline feature
 
-The final repository should make the project understandable without requiring a recruiter to run it.
+Another small star schema
 
-Planned visible outputs:
+Another PostgreSQL warehouse
 
-architecture diagram
-database schema diagram
-sample raw response
-example staging data
-example warehouse query results
-selected charts
-incremental-run summary
-test-suite summary
-Docker run instructions
-README with engineering decisions
-limitations and future improvements
+Another CLI-focused project
 
-A small sample dataset or generated report may be committed.
+Docker as the "new technology"
 
-Secrets, large raw histories, database volumes, and .env files must not be committed.
+GitHub Actions as the "new technology"
 
-Testing Strategy
+More retries just to say there are retries
 
-The project should combine:
+Those concepts are allowed where useful, but Project 4 must earn its place in the portfolio through new engineering dimensions.
 
-unit tests
-small integration tests
-database integration tests
-pipeline coordinator tests
-API tests
-mock HTTP calls
-successful response
-timeout
-rate-limit response
+3. Future-Proofing and the 2028 Job Timeline
+
+The student expects to apply for Data Engineering / Data-related student positions around 2028.
+
+Therefore:
+
+Do not optimize this project for the buzzwords of one specific 2026 job posting.
+
+The purpose is not:
+
+"Become a Kafka specialist because Kafka is currently listed in job descriptions."
+
+The purpose is:
+
+Learn durable event-driven and reliable data-processing concepts using Kafka as the implementation vehicle.
+
+If a future company uses Kafka, Redpanda, Pulsar, Kinesis, or another event platform, the transferable concepts should remain useful:
+
+events
+
+ordering
+
+partitioning
+
+consumer coordination
+
+offsets/checkpoints
+
+replay
+
+delivery guarantees
+
+failure recovery
+
+duplicates
+
+schema evolution
+
+Future market calibration
+
+Closer to the actual 2028 job search, the portfolio should be recalibrated against the then-current market.
+
+Do not assume this project's exact stack should remain unchanged forever.
+
+A future Project 5 may reasonably focus on:
+
+Spark
+
+Lakehouse concepts
+
+Iceberg
+
+Large-scale distributed processing
+
+Workflow orchestration
+
+Analytics engineering
+
+A later project may also move toward Data/AI Engineering if the market and the student's interests justify it.
+
+Project 4 should stay focused.
+
+4. North Star
+
+At every meaningful decision, ask:
+
+Does this teach a useful engineering skill or materially improve the portfolio and the ability to explain engineering decisions in an interview?
+
+If the answer is no, it probably does not belong in the project.
+
+A second question:
+
+Is this more valuable than finishing Project 4 and learning a new dimension in Project 5?
+
+If not, stop adding features.
+
+5. Engineering Philosophy
+
+Prefer
+
+small system
++ correct architecture
++ deep understanding
+
+over:
+
+large system
++ shallow understanding
++ many technology logos
+
+Every important technology must answer
+
+Why is it here?
+
+The student should be able to answer that question in an interview without saying:
+
+"Because ChatGPT told me to use it."
+
+6. Project Domain
+
+The simulated domain is e-commerce order lifecycle events.
+
+The e-commerce domain is intentionally simple.
+
+It exists because it naturally creates:
+
+a stable aggregation/order key
+
+lifecycle ordering requirements
+
+multiple event types
+
+useful analytics
+
+realistic duplicates
+
+realistic invalid events
+
+realistic failure scenarios
+
+intuitive schema evolution examples
+
+The project is not an e-commerce backend.
+
+Do not build:
+
+storefront UI
+
+authentication
+
+real payments
+
+product recommendation systems
+
+inventory microservices
+
+customer-facing APIs
+
+full microservice architecture
+
+unless a later, explicit engineering reason makes one necessary.
+
+7. Core Event Types
+
+Initial event types:
+
+order_created
+
+payment_completed
+
+order_cancelled
+
+order_shipped
+
+Do not add more event types simply to make the repository look larger.
+
+A new event type must create meaningful learning or testing value.
+
+8. Proposed Event Envelope
+
+Exact field definitions may be refined during Sprint 2, but the conceptual envelope should look roughly like:
+
+{
+  "event_id": "uuid",
+  "event_type": "order_created",
+  "schema_version": 1,
+  "occurred_at": "2026-08-20T15:42:00Z",
+  "order_id": "order-123",
+  "payload": {}
+}
+
+Important semantics
+
+event_id
+
+Logical identity of a specific event.
+
+This is important for distinguishing:
+
+two deliveries of the same logical event
+
+two genuinely different events
+
+order_id
+
+Kafka record key.
+
+The main reason is to route events for the same order to the same Kafka partition, allowing order-lifecycle ordering to be discussed and demonstrated.
+
+event_type
+
+Defines the business meaning and payload model.
+
+schema_version
+
+Supports explicit contract evolution.
+
+occurred_at
+
+Event time.
+
+Do not confuse it with ingestion time.
+
+The consumer should later add ingestion metadata.
+
+9. Proposed Payloads
+
+These are intentionally small.
+
+Exact names may change if Sprint 2 produces a better model.
+
+order_created
+
+Potential fields:
+
+{
+  "customer_id": "customer-42",
+  "amount": 219.90,
+  "currency": "USD",
+  "item_count": 3
+}
+
+Possible invariants:
+
+amount > 0
+
+supported currency
+
+required customer/order identifiers
+
+positive item count
+
+payment_completed
+
+Potential fields:
+
+{
+  "payment_method": "card",
+  "transaction_id": "txn-123"
+}
+
+order_cancelled
+
+Potential fields:
+
+{
+  "reason": "customer_request"
+}
+
+order_shipped
+
+Potential fields:
+
+{
+  "carrier": "ExampleCarrier",
+  "tracking_id": "track-123"
+}
+
+Do not create dozens of domain fields "in case they are useful later."
+
+10. Core Architecture
+
+┌────────────────────────────┐
+│ Python Event Producer      │
+│ deterministic simulation   │
+└──────────────┬─────────────┘
+               │
+               ▼
+┌────────────────────────────┐
+│ Apache Kafka               │
+│ order-events-v1            │
+│ multiple partitions        │
+└──────────────┬─────────────┘
+               │
+               ▼
+┌────────────────────────────┐
+│ Python Consumer Group      │
+│ deserialize                │
+│ validate contract          │
+│ process records            │
+└──────────┬─────────┬───────┘
+           │         │
+     valid │         │ invalid /
+           │         │ unsupported
+           │         ▼
+           │   ┌──────────────────────┐
+           │   │ DLQ                  │
+           │   │ order-events-dlq-v1  │
+           │   └──────────────────────┘
+           ▼
+┌────────────────────────────┐
+│ Micro-batched Parquet Sink │
+│ temp file → atomic rename  │
+└──────────────┬─────────────┘
+               │
+               ▼
+┌────────────────────────────┐
+│ Local Bronze Data          │
+│ partitioned by event_date  │
+└──────────────┬─────────────┘
+               │
+               ▼
+┌────────────────────────────┐
+│ DuckDB                     │
+│ curated / deduplicated     │
+│ analytics                  │
+└────────────────────────────┘
+
+11. Topic Design
+
+Main topic
+
+order-events-v1
+
+Dead Letter Queue topic
+
+order-events-dlq-v1
+
+Partition strategy
+
+Start with one partition while learning Kafka fundamentals.
+
+Later move to three partitions and demonstrate consumer groups.
+
+Record key
+
+order_id
+
+Reason:
+
+Events belonging to one order should route consistently to one partition.
+
+This creates an explicit ordering story.
+
+Important limitation
+
+Kafka ordering is not global across the topic.
+
+Ordering is guaranteed only within a partition under the relevant producer/consumer assumptions.
+
+The student must be able to explain this clearly.
+
+Why one main event topic instead of one topic per event type?
+
+By default, keep the order lifecycle events together so that ordering between:
+
+order_created
+payment_completed
+order_cancelled
+order_shipped
+
+for the same order_id is part of the architecture.
+
+Do not split topics prematurely.
+
+12. Delivery Semantics
+
+This is one of the most important parts of the project.
+
+Default target
+
+At-least-once processing
+
+Do not claim exactly-once.
+
+Consumer offset policy
+
+Disable automatic offset commits.
+
+Use explicit/manual offset management.
+
+Conceptually:
+
+read record
+    ↓
+process successfully
+    ↓
+persist durable result
+    ↓
+commit offset
+
+For invalid records:
+
+read record
+    ↓
+validation says unrecoverable bad data
+    ↓
+publish to DLQ successfully
+    ↓
+commit source offset
+
+Why commit after processing?
+
+If the consumer commits before durable processing and then crashes, the event may be lost from the application's perspective.
+
+Expected duplicate scenario
+
+A key experiment:
+
+Kafka record consumed
+    ↓
+Parquet write succeeds
+    ↓
+PROCESS CRASHES
+    ↓
+offset was not committed
+    ↓
+consumer restarts
+    ↓
+Kafka delivers record again
+
+This is not a bug in the learning project.
+
+It is evidence of at-least-once behavior.
+
+The project must demonstrate and document it.
+
+13. Duplicate Strategy
+
+The project must distinguish two cases.
+
+Case A — logical duplicate from the producer/domain
+
+The producer intentionally emits the same logical event_id more than once.
+
+Case B — duplicate delivery caused by replay
+
+The same Kafka event is processed again after a failure before offset commit.
+
+These are related but not identical concepts.
+
+Raw / Bronze principle
+
+The raw/bronze analytical files are allowed to contain duplicate deliveries.
+
+The goal is faithful durable capture.
+
+Curated principle
+
+The DuckDB curated layer should expose one logical event per event_id.
+
+This means the portfolio claim should be:
+
+At-least-once ingestion with explicit downstream deduplication
+
+not:
+
+Exactly-once processing
+
+unless the project later proves exactly-once semantics properly.
+
+14. Dead Letter Queue Semantics
+
+The DLQ is for records that cannot be processed successfully because of non-transient data/contract problems.
+
+Examples:
+
 malformed JSON
-provider error payload
-empty values list
-unexpected response structure
 
-Tests must not consume real API credits by default.
+missing required fields
 
-A separate manually triggered smoke test may call the real API.
+unsupported schema_version
 
-Transformation tests
-strings convert to numeric types
-dates parse correctly
-invalid values are detected
-metadata maps correctly
-rows preserve the correct symbol
-source order does not affect results
-Validation tests
-invalid OHLC relationship is flagged
-negative prices are rejected
-negative volume is rejected
-duplicate asset-date observations are detected
-missing required fields are detected
-Database tests
-required tables and constraints exist
-dimensions load correctly
-facts reference valid dimensions
-unique constraints prevent duplicates
-upserts insert new rows
-upserts update corrected rows
-transactions roll back when required
+invalid payload according to the contract
 
-Use an isolated PostgreSQL test database or test container when the architecture reaches that stage.
+A DLQ message should preserve enough information to debug and potentially replay the event.
 
-Tests must never modify the development database unintentionally.
+Suggested metadata:
 
-Incremental-load tests
+raw payload
+validation error
+source topic
+source partition
+source offset
+failed_at
 
-Critical scenarios:
+Important rule
 
-empty database
-→ historical full load
-database already contains older dates
-→ only newer dates requested
-overlapping API response
-→ no duplicate rows
-same run executed twice
-→ final database remains unchanged
-provider corrects an existing date
-→ existing row updated
-load fails before completion
-→ pipeline state not advanced incorrectly
-Coordinator tests
+Do not send every exception to the DLQ.
+
+A transient infrastructure failure is not the same thing as bad data.
+
+For example:
+
+disk write failure
+
+broker connectivity issue
+
+temporary unavailable dependency
+
+should not automatically be classified as poison data.
+
+15. Parquet Storage Design
+
+Goal
+
+Learn:
+
+analytical columnar files
+
+micro-batching
+
+durable processing boundaries
+
+partitioning
+
+small-file tradeoffs
+
+Initial layout
+
+data/
+  bronze/
+    order_events/
+      event_date=2026-08-20/
+        batch_<uuid>.parquet
+  temp/
+  rejected/
+
+rejected/ is optional for local debugging. The official invalid-event path is the DLQ.
+
+Initial partitioning
+
+Partition by:
+
+event_date
+
+only.
+
+Do not initially partition by:
+
+event type
+
+hour
+
+customer
+
+order
+
+Kafka partition
+
+unless measurement later proves a real reason.
+
+Over-partitioning a small portfolio dataset creates unnecessary small files and teaches a bad habit.
+
+Metadata columns added by the consumer
+
+At minimum:
+
+kafka_topic
+kafka_partition
+kafka_offset
+ingested_at
+event_date
+
+Optional:
+
+consumer_instance_id
+
+only if it actually improves debugging.
+
+16. Atomic File Publishing
+
+Parquet output should not become visible as a completed batch until writing succeeds.
+
+Conceptually:
+
+buffer records
+    ↓
+write data/temp/<temporary-name>.parquet
+    ↓
+close / verify successful write
+    ↓
+atomic rename
+    ↓
+data/bronze/.../<final-name>.parquet
+
+Temporary/incomplete files must not be treated as valid analytical data.
+
+17. Micro-Batching
+
+Do not write one Parquet file per Kafka event.
+
+The consumer should buffer records and flush using a small, explainable policy.
+
+Possible policy:
+
+maximum number of records
+
+optionally a small maximum wait time
+
+Do not optimize this prematurely.
+
+The purpose is to learn the tradeoff between:
+
+latency
+
+throughput
+
+file size
+
+number of files
+
+failure boundary
+
+18. DuckDB Analytical Layer
+
+DuckDB is used because it can query Parquet directly and avoids turning Project 4 back into another PostgreSQL warehouse project.
+
+Minimum analytical capabilities
+
+The project should eventually support at least five meaningful analytical questions, such as:
+
+Raw record count vs unique logical event count by event_id
+
+Events per type over time
+
+Number of orders created / paid / cancelled / shipped
+
+Payment completion rate
+
+Cancellation rate
+
+Average / median time from order creation to payment
+
+Average / median time from order creation to shipment
+
+Lifecycle anomalies
+
+Duplicate event analysis
+
+Possible lifecycle anomalies:
+
+payment before creation
+
+shipment without payment, if that becomes an explicit business rule
+
+duplicate logical events
+
+No dashboard requirement
+
+SQL plus a reproducible demo is enough.
+
+Do not spend project time building a dashboard unless there is a specific later reason.
+
+19. Proposed Core Technology Stack
+
+Python
+
+Used for:
+
+event generation
+
+Kafka producer
+
+Kafka consumer
+
+validation
+
+processing
+
+Parquet sink
+
+tests
+
+Why:
+
+The student already knows Python, so the learning focus can stay on new distributed/event/data concepts instead of switching languages.
+
+Apache Kafka
+
+Purpose:
+
+event broker / distributed log
+
+topics
+
+partitions
+
+keys
+
+offsets
+
+consumer groups
+
+replay
+
+delivery semantics
+
+Kafka is the implementation choice, not the project's identity.
+
+Docker Compose
+
+Purpose:
+
+Run Kafka locally and reproducibly.
+
+Docker itself is not a new learning objective because Project 3 already proved it.
+
+Keep the setup small.
+
+Contract library — proposed, not permanently locked
+
+A Python contract/validation library such as Pydantic may be used.
+
+Before implementation:
+
+verify current Python compatibility
+
+verify the currently supported version
+
+decide whether it meaningfully simplifies explicit contracts/versioning
+
+Do not use it only because it is popular.
+
+Parquet
+
+Purpose:
+
+Learn columnar analytical storage, file layout, batch sizing, partitioning, and the small-files tradeoff.
+
+Parquet writer — proposed
+
+A library such as PyArrow may be used.
+
+It is primarily an implementation mechanism, not a major portfolio headline.
+
+DuckDB
+
+Purpose:
+
+Query Parquet directly and build a curated/deduplicated analytical layer without repeating the PostgreSQL warehouse architecture.
+
+pytest
+
+Purpose:
+
+Prove behavior, especially failure semantics.
+
+20. Technologies That Are NOT Included by Default
+
+Do not add these automatically:
+
+Spark
+
+Flink
+
+Airflow
+
+dbt
+
+Redis
+
+MongoDB
+
+PostgreSQL
+
+ClickHouse
+
+MinIO
+
+Schema Registry
+
+Prometheus
+
+Grafana
+
+Kubernetes
+
+cloud infrastructure
+
+This does not mean they are bad tools.
+
+It means Project 4 must justify them before paying their complexity cost.
+
+21. Why Certain Technologies Are Excluded
+
+Spark / Flink
+
+Project 4 is not primarily a distributed compute project.
+
+Spark/lakehouse concepts are strong candidates for a later Project 5.
+
+Airflow
+
+A long-running streaming consumer does not require Airflow merely to appear professional.
+
+dbt
+
+Analytics engineering is not the central learning objective here.
+
+Kubernetes
+
+No current problem requires orchestration at that level.
+
+Redis
+
+Do not create a new deduplication store unless the project produces a concrete need that DuckDB curated semantics cannot satisfy for this scope.
+
+Schema Registry
+
+Do not add it in the base version.
+
+First learn explicit versioned contracts in code.
+
+Revisit only if the project reaches a genuine contract-governance limitation.
+
+MinIO
+
+The local filesystem is sufficient to learn Parquet fundamentals.
+
+Object-storage semantics can be a post-core extension.
+
+Prometheus / Grafana
+
+First implement observability through:
+
+structured logs
+
+counters
+
+timing metrics
+
+Only add a full monitoring stack if a concrete debugging/observability problem justifies it.
+
+22. Initial Repository Structure
+
+This is a starting target, not an enterprise abstraction mandate.
+
+project4/
+  src/
+    config.py
+
+    contracts/
+      events.py
+
+    producer/
+      generator.py
+      app.py
+
+    consumer/
+      app.py
+      processor.py
+      dlq.py
+
+    storage/
+      parquet_sink.py
+
+    analytics/
+      queries.sql
+
+  tests/
+    unit/
+    integration/
+
+  docs/
+    decisions/
+    diagrams/
+
+  data/                  # gitignored
+
+  docker-compose.yml
+  pyproject.toml
+  README.md
+
+Do not create prematurely
+
+interfaces/
+
+repositories/
+
+factory layers
+
+inheritance hierarchies
+
+generic service abstractions
+
+An abstraction should enter when there is a real problem it solves.
+
+23. Required Learning Workflow
+
+Every future assistant should teach and build using this sequence:
+
+Concept
+    ↓
+Minimal syntax / API
+    ↓
+Why it is needed here
+    ↓
+Small isolated example
+    ↓
+Student implementation
+    ↓
+Testing
+    ↓
+Verification
+    ↓
+Definition of Done
+    ↓
+Next step
+
+Important behavioral rule
+
+Do not paste the entire final system and ask the student to copy it.
+
+The student should write and understand the implementation.
+
+It is acceptable to provide:
+
+a small focused snippet
+
+a skeleton
+
+a function signature
+
+a test case
+
+pseudocode
+
+one minimal example
+
+when that helps the student implement the real code.
+
+Do not move artificially slowly
+
+If a concept is simple and clearly understood, explain it and continue.
+
+The goal is understanding, not ceremony.
+
+24. Sprint Discipline
+
+Before every sprint:
+
+Inspect the current repository.
+
+Determine what has actually been completed from code/tests/evidence.
+
+State the sprint objective.
+
+State what new concepts will be learned.
+
+State the Definition of Done.
+
+State what is explicitly not being built yet.
+
+Only then begin implementation.
+
+Do not mark a sprint complete because the code "looks done."
+
+Require verification.
+
+25. Sprint Map
+
+Sprint
+
+Topic
+
+Expected Hours
+
+Main Milestone
+
+0
+
+Scope + Decisions
+
+1–2
+
+Architecture frozen enough to start
+
+1
+
+Kafka Fundamentals
+
+3–5
+
+Local broker + first records
+
+2
+
+Event Contracts
+
+2–4
+
+Versioned validated events
+
+3
+
+Producer
+
+3–5
+
+Realistic deterministic event stream
+
+4
+
+Partitions + Consumer Groups
+
+3–5
+
+Ordering / scaling experiment
+
+5
+
+Offsets + At-Least-Once
+
+4–6
+
+Failure + replay understood
+
+6
+
+DLQ
+
+2–4
+
+Poison messages isolated
+
+7
+
+Parquet Micro-batching
+
+4–7
+
+Durable analytical storage
+
+8
+
+Replay + Dedup
+
+3–5
+
+Duplicates handled intentionally
+
+9
+
+DuckDB Analytics
+
+3–5
+
+Curated analytical layer
+
+10
+
+Schema Evolution
+
+2–4
+
+Mixed versions supported
+
+11
+
+Observability + Tests + CI
+
+4–6
+
+System verifiable and portable
+
+12
+
+Portfolio Finish
+
+4–6
+
+README/demo/interview-ready
+
+26. Sprint 0 — Scope Freeze, Decisions, and Bootstrap
+
+Expected time
+
+1–2 hours
+
+Objective
+
+Freeze enough decisions to start while avoiding over-design.
+
+Learn
+
+problem framing
+
+engineering tradeoffs
+
+Architecture Decision Records (ADRs)
+
+difference between "decision for now" and "permanent architecture"
+
+Implement
+
+clean repository
+
+README skeleton
+
+docs/decisions/
+
+short ADRs for:
+
+why event-driven
+
+why Kafka
+
+why Parquet
+
+why DuckDB
+
+why Spark is not included now
+
+why Airflow is not included now
+
+verify currently supported versions for:
+
+Python
+
+official Kafka Docker image
+
+chosen Python Kafka client
+
+proposed contract library
+
+proposed Parquet writer
+
+pin versions after verification
+
+define initial:
+
+main topic name
+
+DLQ topic name
+
+consumer group name
+
+Testing / verification
+
+environment boots
+
+dependency compatibility check
+
+import smoke test
+
+python -m compileall or equivalent
+
+Definition of Done
+
+Every core technology can answer "Why is it here?"
+
+No core dependency requires cloud or a credit card.
+
+The exact Sprint 1 scope is clear.
+
+The repository is simple enough to understand immediately.
+
+Do NOT build yet
+
+full producer
+
+Pydantic/domain contracts
+
+Parquet
+
+DuckDB
+
+CI
+
+Red flag checkpoint
+
+If Sprint 0 already requires 8–10 containers or a complex distributed stack, stop. The architecture has drifted.
+
+27. Sprint 1 — Kafka Fundamentals and Local Broker
+
+Expected time
+
+3–5 hours
+
+Objective
+
+Understand Kafka as a system before writing significant application code.
+
+Learn
+
+broker
+
+record
+
+topic
+
+partition
+
+record key
+
+offset
+
+retention
+
+replay concept
+
+KRaft at a high level only
+
+Do not turn this into Kafka administration training.
+
+Implement
+
+Docker Compose
+
+one local Kafka broker using an official/supported image
+
+test topic
+
+Kafka CLI experiments:
+
+create topic
+
+describe topic
+
+produce records
+
+consume records
+
+very small Python producer/consumer experiments
+
+Testing / verification
+
+produce approximately 10–20 records
+
+consume them
+
+inspect topic metadata
+
+inspect offsets
+
+restart the broker/setup and verify predictable startup
+
+Definition of Done
+
+The student can explain without looking at code:
+
+topic
+
+partition
+
+key
+
+offset
+
+And:
+
+Kafka starts through a documented command.
+
+Records can be produced and consumed end-to-end.
+
+Do NOT build yet
+
+full domain models
+
+DLQ
+
+Parquet
+
+multiple production consumers
+
+Red flag checkpoint
+
+If most time is going into Kafka configuration unrelated to the learning objective, simplify the configuration and return to a minimal development setup.
+
+28. Sprint 2 — Versioned Event Contracts
+
+Expected time
+
+2–4 hours
+
+Objective
+
+Define explicit event contracts before the project starts passing arbitrary JSON.
+
+Learn
+
+data contract
+
+envelope vs payload
+
+schema version
+
+contract validation
+
+business validation
+
+event time vs ingestion time
+
+Implement
+
+common event envelope
+
+models for the four core event types
+
+minimal business invariants
+
+clean serialization/deserialization
+
+explicit version handling
+
+Suggested invariants
+
+Examples:
+
+amount must be positive
+
+supported currency
+
+required IDs
+
+UTC timestamps
+
+positive item counts where relevant
+
+Testing / verification
+
+valid JSON → model → JSON round trip
+
+missing required field
+
+wrong type
+
+invalid amount
+
+unsupported event type
+
+unsupported schema version
+
+Definition of Done
+
+Every event type is documented.
+
+Every event type has meaningful tests.
+
+Invalid data fails predictably.
+
+Validation errors are understandable.
+
+No speculative fields exist "just in case."
+
+Do NOT build yet
+
+Schema Registry
+
+complex compatibility framework
+
+database schema
+
+Red flag checkpoint
+
+If the contract grows into dozens of fields, reduce it. The domain exists to support engineering concepts.
+
+29. Sprint 3 — Realistic Deterministic Producer
+
+Expected time
+
+3–5 hours
+
+Objective
+
+Create a realistic enough event stream to test ordering, failures, replay, and analytics without depending on an external API.
+
+Learn
+
+producer acknowledgements at a practical level
+
+delivery callback/error handling
+
+Kafka keys
+
+deterministic simulation
+
+reproducibility with random seeds
+
+Implement
+
+event generator
+
+valid order lifecycle generation
+
+order_id as Kafka record key
+
+configurable:
+
+event count
+
+generation rate
+
+seed
+
+deterministic generation for tests and demos
+
+Plan dirty modes, but do not force all of them into this sprint.
+
+Potential dirty modes:
+
+duplicate logical event
+
+malformed message
+
+out-of-order event time
+
+Testing / verification
+
+same seed → same logical event sequence
+
+approximately 1,000 events can be produced without silent delivery errors
+
+producer errors are surfaced
+
+producer can be stopped and rerun easily
+
+Definition of Done
+
+Producer generates a useful and reproducible stream.
+
+No external API is required.
+
+The generated lifecycle is coherent enough for later analytics.
+
+Do NOT build yet
+
+full consumer processing
+
+Parquet sink
+
+performance tuning
+
+Red flag checkpoint
+
+If work starts turning into a full store backend with inventory, user services, or product APIs, stop. That is domain scope creep.
+
+30. Sprint 4 — Partitions, Keys, and Consumer Groups
+
+Expected time
+
+3–5 hours
+
+Objective
+
+Make Kafka's ordering and scaling model observable instead of treating Kafka as a black-box queue.
+
+Learn
+
+ordering within a partition
+
+partition-key distribution
+
+consumer groups
+
+partition assignment
+
+rebalancing
+
+relationship between number of partitions and consumer parallelism
+
+Implement
+
+change main topic to three partitions
+
+basic consumer that logs:
+
+topic
+
+partition
+
+offset
+
+key
+
+event identity
+
+run:
+
+one consumer instance
+
+two consumer instances in the same group
+
+demonstrate that one order_id stays on the same partition
+
+Testing / verification
+
+key → partition consistency
+
+distribution across partitions
+
+assignment across two consumers
+
+stop one consumer and observe reassignment
+
+Definition of Done
+
+The student can explain:
+
+why two consumers in the same group do not both process every partition
+
+what happens when there are more consumers than partitions
+
+the exact scope of Kafka ordering
+
+The ordering claim has been demonstrated, not merely repeated from documentation.
+
+Do NOT build yet
+
+final offset commit strategy
+
+DLQ
+
+Parquet
+
+Red flag checkpoint
+
+Do not add partitions because "production systems have many partitions." Add and study them because the experiment teaches ordering and parallelism.
+
+31. Sprint 5 — Manual Offsets and At-Least-Once Semantics
+
+Expected time
+
+4–6 hours
+
+Objective
+
+Understand reliability semantics through real failure experiments.
+
+Learn
+
+current consumer position
+
+committed offset
+
+auto commit
+
+manual commit
+
+at-most-once
+
+at-least-once
+
+replay after crash
+
+commit-before-process vs process-before-commit
+
+Implement
+
+disable automatic commit
+
+simple temporary processing function
+
+commit only after successful processing
+
+deliberate failure injection at multiple points:
+
+before processing
+
+after processing, before commit
+
+after commit
+
+Testing / verification
+
+Run explicit crash/restart experiments.
+
+Observe:
+
+when records replay
+
+when records do not replay
+
+what could be lost
+
+what could be duplicated
+
+Document results in something such as:
+
+docs/failure-semantics.md
+
+Definition of Done
+
+The student can explain, in their own words:
+
+why commit timing matters
+
+difference between at-most-once and at-least-once
+
+why processing before commit can create duplicates
+
+why commit before processing can create loss
+
+There is evidence of replay after a crash before commit.
+
+No exactly-once claim exists.
+
+Do NOT build yet
+
+deduplication solution
+
+Parquet
+
+Kafka transactions
+
+Red flag checkpoint
+
+Do not "solve duplicates" before understanding why duplicates occur. Learn the semantics first.
+
+32. Sprint 6 — Validation Failures and DLQ
+
+Expected time
+
+2–4 hours
+
+Objective
+
+Ensure poison messages neither crash the consumer forever nor disappear silently.
+
+Learn
+
+DLQ pattern
+
+recoverable vs non-recoverable error
+
+preserving source metadata
+
+why DLQ is not a generic exception bucket
+
+Implement
+
+order-events-dlq-v1
+
+Invalid contract / unsupported version should be published to the DLQ.
+
+DLQ record should include:
+
+original raw payload
+
+validation error
+
+source topic
+
+source partition
+
+source offset
+
+failure timestamp
+
+The source offset should be committed only after the DLQ publication is confirmed successful.
+
+Testing / verification
+
+Inject:
+
+malformed JSON
+
+missing required field
+
+unsupported schema version
 
 Verify:
 
-stages run in correct order
-later stages stop after critical failure
-successful runs update pipeline history
-failed runs record failure
-state advances only on success
-one asset’s failure follows the chosen partial-failure policy
+bad record appears in DLQ
 
-The partial-failure policy must be intentionally designed.
+metadata is sufficient for debugging
 
-Logging and Observability
+main consumer continues processing following valid events
 
-Logs should include:
-
-run ID
-asset symbol
-pipeline stage
-requested date range
-rows received
-rows accepted
-rows inserted
-rows updated
-rows rejected
-retry attempts
-completion status
-
-Use structured, parameterized logging.
-
-Do not log:
-
-API keys
-database passwords
-full secret-bearing URLs
-
-Possible final run summary:
-
-Run ID: ...
-Assets requested: 9
-Assets successful: 9
-Rows extracted: ...
-Rows inserted: ...
-Rows updated: ...
-Rows rejected: ...
-Status: success
-Error Handling
-
-Expected categories:
-
-missing configuration
-network timeout
-connection failure
-HTTP client error
-API rate limit
-provider error response
-malformed response
-validation failure
-raw-file write failure
-PostgreSQL connection failure
-SQL constraint violation
-transaction failure
-
-Retry only failures that may reasonably succeed later.
-
-Do not retry:
-
-invalid API key
-invalid symbol
-deterministic schema-validation errors
-invalid configuration
-
-Retry may be appropriate for:
-
-timeout
-temporary server error
-rate limiting after a suitable delay
-transient connection errors
 Definition of Done
 
-The project is complete only when:
-
-real API data is ingested successfully
-raw responses are preserved
-PostgreSQL runs reproducibly
-initial historical load works
-incremental loading works
-repeated execution creates no duplicates
-corrected rows can be updated
-pipeline state is accurate
-star schema is populated
-analytics return correct results
-automated tests cover critical behavior
-secrets are excluded from Git
-Docker setup works
-README explains setup and architecture
-selected portfolio outputs are visible
-full pipeline can be demonstrated from a clean setup
-Sprint Plan
-Sprint 1 — Feasibility, API Fundamentals, and Project Definition
-
-Learn:
-
-HTTP request and response basics
-API endpoint
-query parameters
-API key
-status codes
-JSON response structure
-rate limits and credits
-provider error responses
-
-Implement:
-
-create Twelve Data account
-inspect actual free-plan limits
-create local .env
-make one controlled request
-inspect real AAPL daily response
-verify historical access
-verify required symbols
-record provider constraints
-
-Deliverable:
-
-documented proof that the selected data source is sufficient
-
-Gate:
+Invalid events are traceable.
 
-Do not proceed if the free source is unsuitable.
-Sprint 2 — Repository Setup and Configuration
-
-Learn:
-
-configuration versus code
-environment variables
-secrets management
-.env and .env.example
-configuration validation
-
-Implement:
-
-repository structure
-virtual environment
-dependency file
-configuration module
-safe API-key loading
-initial .gitignore
-basic application entry point
-
-Deliverable:
-
-project starts safely and validates required configuration
-Sprint 3 — API Client
-
-Learn:
-
-requests
-timeout
-response status
-JSON decoding
-custom exceptions
-dependency boundaries
-
-Implement:
-
-reusable Twelve Data client
-time-series request
-controlled parameters
-API and HTTP error handling
-
-Deliverable:
-
-Python function returns a validated raw response object
-Sprint 4 — Raw Data Layer
+There is no infinite retry loop for an event that cannot become valid.
 
-Learn:
-
-raw-zone purpose
-immutable source preservation
-file paths
-serialization
-audit metadata
-replayability
+Valid events after poison data continue to flow.
 
-Implement:
+Do NOT build yet
 
-save successful JSON response
-timestamped or run-based path
-raw metadata
-load raw response for replay
+generic retry framework
 
-Deliverable:
+DLQ management UI
 
-API responses can be preserved and reprocessed without another request
-Sprint 5 — Transformation and Normalization
+automatic DLQ replay service
 
-Learn:
+Red flag checkpoint
 
-nested JSON
-normalization
-source metadata versus observations
-numeric conversion
-date conversion
-data contracts
+If every exception is automatically sent to the DLQ, stop. Infrastructure failure and bad data are different categories.
 
-Implement:
+33. Sprint 7 — Micro-Batched Parquet Sink
 
-parse metadata
-normalize values
-convert numeric fields
-convert dates
-produce typed records or DataFrames
+Expected time
 
-Deliverable:
+4–7 hours
 
-raw API response becomes clean normalized market-price data
-Sprint 6 — Validation
+Objective
 
-Learn:
+Replace temporary processing with durable analytical storage while learning micro-batching, Parquet, file publishing, and commit boundaries.
 
-structural validation
-domain validation
-rejection strategy
-fail-fast versus partial acceptance
+Learn
 
-Implement:
+Parquet
 
-required-field validation
-OHLC relationship checks
-duplicate checks
-date checks
-numeric checks
-validation report
+columnar storage
 
-Deliverable:
+micro-batching
 
-invalid source observations are detected explicitly
-Sprint 7 — PostgreSQL Fundamentals and Docker Database
+small-files problem
 
-Learn:
+atomic local file publishing
 
-PostgreSQL versus SQLite
-database server
-client connection
-Docker image
-container
-port
-volume
-Docker Compose
-PostgreSQL data types
+relationship between durable output and Kafka offset commits
 
-Implement:
+Implement
 
-PostgreSQL service
-connection module
-health check
-basic schema initialization
+buffer records in micro-batches
 
-Deliverable:
+flush based on a clear policy
 
-local PostgreSQL runs reproducibly through Docker Compose
-Sprint 8 — Staging Schema and Initial Load
+normalize events to a stable Parquet sink schema
 
-Learn:
+add Kafka/ingestion metadata columns
 
-staging layer
-database schemas
-primary keys
-unique constraints
-parameterized SQL
-batch inserts
+write to data/temp
 
-Implement:
+close successful file
 
-staging tables
-initial full historical load
-source metadata storage
-database-level uniqueness
+rename atomically into final partition directory
 
-Deliverable:
+partition initially by event_date
 
-historical daily data is stored in PostgreSQL staging
-Sprint 9 — Pipeline Run History and State
+commit relevant Kafka offsets only after the batch is durably published
 
-Learn:
+When committing offsets, remember Kafka's committed position is conceptually the next offset to consume, not simply the last processed number.
 
-pipeline state
-watermarks
-control tables
-success semantics
-run metadata
+Testing / verification
 
-Implement:
+injected file write failure → no source commit
 
-pipeline_run
-pipeline_state
-start/success/failure recording
-last successful date per asset
+successful flush → readable Parquet
 
-Deliverable:
+temp/incomplete files are ignored by analytics
 
-the pipeline knows what was processed and records every execution
-Sprint 10 — Incremental Extraction
+tens of thousands of events do not create one file per event
 
-Learn:
+file names are collision-safe
 
-full versus incremental load
-watermark calculation
-inclusive and exclusive date boundaries
-overlap windows
-late or corrected data
+Definition of Done
 
-Implement:
+This path works:
 
-determine next extraction date
-request only needed ranges
-handle assets with different states
-safe overlap policy
+Producer
+  → Kafka
+  → Consumer
+  → Parquet
 
-Deliverable:
+And:
 
-later runs retrieve only relevant new or overlapping observations
-Sprint 11 — Upserts, Deduplication, and Idempotency
+tested write failure does not silently lose data
 
-Learn:
+layout is simple
 
-PostgreSQL unique constraints
-ON CONFLICT
-conflict target
-EXCLUDED
-insert versus update
-idempotent pipelines
+layout is explainable
 
-Implement:
+batch boundaries are understood
 
-staging upsert
-correction handling
-duplicate prevention
-repeated-run verification
+Do NOT build yet
 
-Deliverable:
+object storage
 
-running the same data twice does not create duplicates
-Sprint 12 — Warehouse Modeling
+Iceberg
 
-Learn:
+full compaction service
 
-OLTP versus OLAP
-fact tables
-dimension tables
-grain
-natural keys
-surrogate keys
-star schema
-date dimension
+benchmark-driven optimization that has not been measured
 
-Implement:
+Red flag checkpoint
 
-finalize warehouse model
-create dimensions
-create fact table
-document grain and relationships
+If a small demo generates hundreds or thousands of tiny Parquet files, stop and revisit batching/partitioning before continuing.
 
-Deliverable:
+34. Sprint 8 — Replay, Duplicate Delivery, and Deduplication
 
-documented and initialized analytical star schema
-Sprint 13 — Warehouse Loading
+Expected time
 
-Learn:
+3–5 hours
 
-dimension lookups
-surrogate-key resolution
-fact loading
-warehouse upserts
-transactional loading
+Objective
 
-Implement:
+Turn duplicates into a measured, intentional, explainable system behavior.
 
-load asset dimension
-load exchange dimension
-generate date dimension
-load daily-price fact
-preserve referential integrity
+Learn
 
-Deliverable:
+logical event identity
 
-staging data populates the warehouse correctly and repeatedly
-Sprint 14 — Analytical SQL
+producer duplicate
 
-Learn:
+duplicate delivery
 
-window functions
-LAG
-moving averages
-rolling calculations
-common table expressions
-date aggregation
-ranking
+replay
 
-Implement selected analytics:
+raw/bronze fidelity
 
-daily returns
-monthly returns
-moving averages
-volatility
-best and worst days
-asset comparison
-drawdown or similar advanced metric
+curated semantics
 
-Deliverable:
+Implement
 
-warehouse supports meaningful financial time-series analytics
-Sprint 15 — Reliability, Retries, and Logging
+Producer dirty mode
 
-Learn:
+Allow sending the same logical event_id more than once.
 
-transient versus permanent errors
-retry policy
-exponential backoff
-transaction boundaries
-structured operational logging
+Failure scenario
 
-Implement:
+Inject a crash:
 
-safe retries
-rate-limit handling
-run summaries
-secret-safe logging
-failure status recording
+after Parquet rename
+before offset commit
 
-Deliverable:
+This should create replay and potentially duplicate raw rows.
 
-pipeline failures are visible, classified, and handled deliberately
-Sprint 16 — Automated Testing
+Curated deduplication
 
-Learn and implement:
+Use DuckDB to expose a deduplicated view based on:
 
-mocked API tests
-transformation tests
-validation tests
-PostgreSQL integration tests
-upsert tests
-incremental-load tests
-transaction tests
-coordinator tests
+event_id
 
-Deliverable:
+Use Kafka metadata where useful to deterministically choose one occurrence.
 
-critical pipeline behavior is protected without consuming live API credits
-Sprint 17 — Containerized Application
+Because order_id is the Kafka key, replayed copies of the same event are expected to remain associated with the same Kafka partition in this design.
 
-Learn:
+Metrics
 
-Dockerfile
-application image
-service dependencies
-environment injection
-container networking
-startup order
+At minimum:
 
-Implement:
+raw_count
+unique_event_count
+duplicate_count
 
-pipeline application container
-PostgreSQL container
-Docker Compose workflow
-clean setup instructions
+Testing / verification
 
-Deliverable:
+Test separately:
 
-database and pipeline run reproducibly through containers
-Sprint 18 — Scheduling
+producer sends duplicate logical event
 
-Choose the simplest meaningful solution.
+duplicate delivery caused by replay
 
-Learn:
+curated layer returns one logical event per event_id
 
-scheduled execution
-daily cadence
-retries at orchestration level
-operational timing
-market-day considerations
+no-data-loss check for unique logical event IDs in the tested scenario
 
-Implement:
+Definition of Done
 
-scheduled daily pipeline
-manual override
-visible scheduled-run logs
+Bronze can contain duplicates intentionally.
 
-Airflow remains optional.
+Curated data returns one logical event per event_id.
 
-Deliverable:
+Documentation explicitly says:
 
-pipeline can execute automatically on a defined schedule
-Sprint 19 — Reports and Portfolio Outputs
+at-least-once
 
-Implement:
+downstream deduplication
 
-selected analytical exports
-useful charts
-pipeline-run summary
-architecture diagram
-schema diagram
-example warehouse outputs
+It does not say:
 
-Avoid turning this into another large Pandas-reporting sprint.
+exactly-once
 
-Deliverable:
+Do NOT build yet
 
-reviewers can see the project’s results without running every component
-Sprint 20 — Documentation and Portfolio Polish
+Redis dedup store
 
-Review:
+Kafka transactions
+
+distributed lock
+
+Red flag checkpoint
+
+If deduplication starts requiring an entirely new database solely to hide duplicate files, ask whether curated deduplication is the better solution for this portfolio scope.
+
+35. Sprint 9 — DuckDB Analytics
+
+Expected time
+
+3–5 hours
+
+Objective
+
+Prove the event stream creates a useful data product and learn query-on-files without repeating the PostgreSQL warehouse architecture.
+
+Learn
+
+querying Parquet directly
+
+partition discovery
+
+partition pruning
+
+curated views
+
+event-lifecycle reconstruction
+
+window functions on events
+
+Implement
+
+version-controlled SQL
+
+deduplicated event view
+
+order lifecycle reconstruction
+
+meaningful metrics
+
+anomaly queries
+
+Minimum target
+
+At least five analytical capabilities with actual business meaning.
+
+Examples:
+
+raw vs unique event counts
+
+events by type
+
+created / paid / cancelled / shipped orders
+
+payment completion rate
+
+cancellation rate
+
+creation → payment latency
+
+creation → shipment latency
+
+anomaly detection
+
+Testing / verification
+
+deterministic seed dataset
+
+known-answer analytics tests
+
+mixed Parquet files / partitions
+
+queries operate on fresh regenerated data
+
+Definition of Done
+
+At least five meaningful analytics exist.
+
+No new database server is required.
+
+Queries are documented in the demo.
+
+Do NOT build yet
+
+dashboard
+
+BI platform
+
+complex dimensional warehouse
+
+Red flag checkpoint
+
+If analytics grows into a BI project, stop. The purpose is to prove the data product is useful, not build a reporting company.
+
+36. Sprint 10 — Schema Evolution
+
+Expected time
+
+2–4 hours
+
+Objective
+
+Demonstrate that the event contract is not frozen forever.
+
+Learn
+
+backward compatibility
+
+additive change
+
+breaking change
+
+version-aware validation
+
+normalization across versions
+
+Implement
+
+Create one small, justified v2.
+
+Example:
+
+Add optional:
+
+sales_channel
+
+to order_created.
+
+The exact change should be reviewed before implementation. Do not create a version merely to check a box.
+
+Producer should be able to emit:
+
+v1
+
+v2
+
+Consumer should:
+
+support both versions
+
+normalize them to one stable sink schema
+
+send unsupported future versions to the DLQ
+
+Testing / verification
+
+mixed v1/v2 stream
+
+v1 still works
+
+v2 field is preserved
+
+unsupported version goes to DLQ
+
+Definition of Done
+
+compatibility behavior is documented
+
+historical Parquet files do not need to be deleted
+
+student can explain when a Schema Registry might become justified
+
+Do NOT build yet
+
+Schema Registry by default
+
+ten artificial schema versions
+
+Red flag checkpoint
+
+If there is no business or learning reason for the schema change, do not invent a version solely to say "schema evolution."
+
+37. Sprint 11 — Observability, Tests, CI, and Portability
+
+Expected time
+
+4–6 hours
+
+Objective
+
+Make the system diagnosable, verifiable, and reproducible from a clean clone.
+
+Learn
+
+practical observability
+
+logs
+
+counters
+
+timings
+
+unit vs integration testing in a broker/filesystem system
+
+failure-semantics testing
+
+Implement
+
+Structured logs
+
+Include useful context where appropriate:
+
+event_id
+
+order_id
+
+partition
+
+offset
+
+event type
+
+failure category
+
+Lightweight metrics / counters
+
+Examples:
+
+consumed records
+
+valid records
+
+invalid records
+
+DLQ records
+
+batches flushed
+
+files written
+
+rows written
+
+processing failures
+
+Tests
+
+contract unit tests
+
+generator tests
+
+storage helper tests
+
+Kafka integration tests
+
+DLQ integration tests
+
+Parquet integration tests
+
+DuckDB analytics tests
+
+failure/replay tests
+
+CI
+
+Use CI only if it remains:
+
+stable
+
+zero cost
+
+worth the setup time
+
+Do not spend a disproportionate amount of time fighting hosted runner quirks.
+
+Portability
+
+Perform a clean-clone setup test.
+
+Testing / verification
+
+happy path
+
+crash/replay path
+
+bad data
+
+sink failure
+
+data directory is gitignored
+
+no secrets
+
+no paid credentials
+
+Definition of Done
+
+System can be recreated from a clean clone.
+
+Test suite proves meaningful behavior.
+
+Logs make failures understandable.
+
+CI, if included, uses no paid infrastructure.
+
+Do NOT build yet
+
+Prometheus/Grafana stack
+
+distributed tracing stack
+
+heavy load-testing platform
+
+Red flag checkpoint
+
+If observability requires several new containers, ask:
+
+What failure can we currently not understand without them?
+
+If there is no strong answer, do not add them.
+
+38. Sprint 12 — Portfolio Finish, Demo, and Interview Preparation
+
+Expected time
+
+4–6 hours
+
+Objective
+
+Turn a working system into a portfolio artifact that a recruiter/interviewer can understand quickly and that the student can explain deeply.
+
+Learn
+
+architecture communication
+
+engineering storytelling
+
+requirement → decision → tradeoff → evidence
+
+portfolio scope vs production scope
+
+Implement
 
 README
-setup instructions
-.env.example
-Docker commands
+
+Include:
+
+problem
+
+project goals
+
 architecture
-schema
-incremental strategy
-upsert strategy
-testing strategy
-outputs
+
+quickstart
+
+core concepts
+
+failure semantics
+
+design decisions
+
+tradeoffs
+
 limitations
-future work
-repository cleanliness
-full clean-environment verification
 
-Deliverable:
+what would change in production
 
-professional portfolio repository
-Learning Rules
+Diagrams
 
-The same teaching workflow remains mandatory.
+At minimum:
 
-Before every new concept:
+architecture diagram
 
-Explain what it means.
-Explain why it exists.
-Explain where it fits in the architecture.
-Teach the exact syntax.
-Show a small unrelated example.
-Explain common mistakes.
-Give one focused project task.
-The user writes the implementation.
-Review only important issues.
-Continue at a good pace.
+event/data flow
 
-Do not:
+failure/replay flow if useful
 
-provide full project files unless explicitly requested
-write code that almost completes the assigned task
-rush into implementation before teaching
-add tools only because they look impressive
-repeat Project 2 concepts unnecessarily
-hide business logic inside fixtures or helpers
-change architecture without explaining the reason
+Documentation
 
-Default language for Project 3 sessions:
+demo guide
 
-Hebrew
+failure semantics document
 
-Code, identifiers, commands, database names, and technical syntax remain in English.
+ADRs
 
-Architecture Principles
-Keep source-specific API logic separate from general pipeline logic.
-Preserve raw data before transformation.
-Make repeated runs safe.
-Use PostgreSQL constraints as part of data integrity.
-Do not use Pandas where SQL is the better learning or production choice.
-Track pipeline runs and state explicitly.
-Advance the watermark only after success.
-Keep secrets outside Git.
-Test important contracts, not every implementation detail.
-Introduce tools gradually.
-Prefer a smaller complete system over a large superficial system.
-Important Open Decisions
+known limitations
 
-These must be decided during the relevant sprint, not guessed now:
+interview question bank
 
-final asset list
-exact historical start date
-free-account request budget
-raw file naming strategy
-DataFrame versus typed-record transformation contract
-staging schema names
-exact warehouse columns
-stored versus query-time derived metrics
-transaction granularity
-overlap window for incremental loads
-partial failure policy across multiple assets
-scheduling solution
-whether Airflow adds enough learning value
-which outputs should be committed
-Next Session
+The student's final interview answers should be written in the student's own words.
 
-Begin Project 3 with:
+Optional sanity run
 
-Sprint 1 — Feasibility, API Fundamentals, and Project Definition
+Run tens of thousands of events.
 
-First session order:
+Up to approximately 100,000 is acceptable if:
 
-1. Review this project plan
-2. Confirm the project scope
-3. Create a Twelve Data account
-4. Inspect the actual free-plan dashboard
-5. Learn API, HTTP, endpoint, parameters, JSON, and credits
-6. Create and protect the API key
-7. Send one small manual request
-8. Inspect the real response
-9. Verify historical access and selected symbols
-10. Decide whether Twelve Data passes the feasibility gate
+laptop resources allow it
 
-Do not create the full repository architecture before the provider passes the feasibility gate.
+it teaches something
+
+it does not turn into meaningless benchmarking
+
+This is not a KPI requirement.
+
+Testing / verification
+
+Final demo should be able to show:
+
+producer running
+
+multiple Kafka partitions
+
+two consumer instances in one group
+
+poison event → DLQ
+
+crash/replay
+
+duplicate raw data
+
+deduplicated curated result
+
+mixed schema versions
+
+DuckDB analytics
+
+Definition of Done
+
+Interviewer can understand within minutes why Project 4 is different from Project 3.
+
+Every important README claim has code/test/demo evidence.
+
+No documentation drift.
+
+Student can explain failure semantics without reading the code.
+
+Clean-clone demo works.
+
+Do NOT build before finishing
+
+Spark "just before release"
+
+Airflow "just before release"
+
+Kubernetes "just before release"
+
+extra technology logos
+
+cosmetic feature creep
+
+Red flag checkpoint
+
+If the project already proves its intended skills and the next feature adds little learning value, finish Project 4 and save the new dimension for Project 5.
+
+39. Red Flag Protocol — Mandatory
+
+Future assistants must not execute this guide blindly.
+
+Raise an explicit red flag when any of the following appears.
+
+Red flag: Technology Bingo
+
+A tool is being introduced mainly because:
+
+it appears in job ads
+
+it looks impressive
+
+it adds another logo to the README
+
+Red flag: Production Theater
+
+Examples:
+
+Kubernetes
+
+HA clusters
+
+multi-broker production topology
+
+service mesh
+
+full distributed tracing stack
+
+without a real portfolio problem requiring them.
+
+Red flag: Infrastructure > Learning
+
+If multiple consecutive sessions are dominated by:
+
+networking
+
+YAML
+
+container configuration
+
+infrastructure debugging
+
+and the new Data Engineering concept is not advancing, reconsider the design.
+
+Red flag: Project 3 overlap
+
+If Project 4 starts becoming:
+
+API
+→ Python
+→ validation
+→ PostgreSQL
+
+again without a meaningful new dimension.
+
+Red flag: Tool before concept
+
+If the student is writing Kafka/Parquet API calls but cannot explain:
+
+partitions
+
+offsets
+
+commit timing
+
+batches
+
+delivery semantics
+
+stop implementation and teach the concept.
+
+Red flag: Premature abstraction
+
+Avoid:
+
+interface hierarchies
+
+factories
+
+repository patterns
+
+generic service frameworks
+
+before there is real duplication or pain.
+
+Red flag: Style-only refactoring
+
+Do not refactor merely because code could look "cleaner."
+
+Refactor when it materially improves:
+
+correctness
+
+architecture
+
+maintainability
+
+testability
+
+concept clarity
+
+Red flag: Unverified claims
+
+Never casually claim:
+
+exactly once
+
+fault tolerant
+
+scalable
+
+production ready
+
+real time
+
+without defining and demonstrating what the claim actually means.
+
+Red flag: Happy-path-only project
+
+The project is specifically supposed to teach failure semantics.
+
+If tests do not include:
+
+crash/replay
+
+poison data
+
+sink failure
+
+the project is missing a core objective.
+
+Red flag: Small-file explosion
+
+If Parquet output becomes hundreds/thousands of tiny files during a small demo, stop and revisit the storage design.
+
+Red flag: Domain creep
+
+If the project becomes an e-commerce application instead of a data platform.
+
+Red flag: Version inertia
+
+Do not keep a dependency/version solely because this document mentioned it.
+
+Versions must be re-verified when implementation begins.
+
+40. What to Do When a Red Flag Appears
+
+Before making a large change:
+
+Stop.
+
+State the problem in one sentence.
+
+State the original decision.
+
+Explain why the original decision was made.
+
+Explain what new evidence or constraint appeared.
+
+Present one or two reasonable alternatives.
+
+Compare tradeoffs:
+
+learning value
+
+portfolio value
+
+interview value
+
+complexity
+
+time to finish
+
+Make a recommendation.
+
+If the decision changes:
+
+update the ADR
+
+update this guide if necessary
+
+update README/architecture docs when relevant
+
+Important
+
+"I would personally do it differently" is not enough reason to change the architecture.
+
+But:
+
+"We already decided this earlier" is not enough reason to keep a poor architecture.
+
+Both sides require reasoning.
+
+41. Technology Gate
+
+Before adding any significant technology/dependency, answer:
+
+1. What concrete problem does it solve right now?
+
+2. What meaningful new concept will the student learn?
+
+3. Why is the current stack insufficient?
+
+4. What is the complexity/setup/testing/maintenance cost?
+
+5. If its logo disappeared from the README, would it still deserve to exist?
+
+If there are no strong answers, do not add it.
+
+Particularly scrutinize:
+
+Spark
+
+Airflow
+
+Redis
+
+MinIO
+
+Schema Registry
+
+Prometheus
+
+Grafana
+
+Kubernetes
+
+another database
+
+Default stance:
+
+not now
+
+not:
+
+never
+
+42. How Future Chats Should Review Code
+
+When the student sends code for review, prioritize in this order:
+
+Correctness
+
+Architecture / responsibility boundaries
+
+Business and event semantics
+
+Failure semantics
+
+Maintainability
+
+Testing
+
+Evidence that the concept is understood
+
+Style
+
+Do not get stuck on style if the important engineering behavior is wrong.
+
+Examples of important questions:
+
+Is the offset committed at the correct time?
+
+Does failure cause data loss?
+
+Can the same event be processed twice?
+
+Is that expected?
+
+Is event ordering being assumed globally?
+
+Does DLQ handling preserve debugging information?
+
+Can an incomplete Parquet file be mistaken for valid data?
+
+Does the contract actually express the business rules?
+
+Is the code testable without unnecessary abstraction?
+
+43. How Future Chats Should Progress
+
+At the beginning of each new conversation:
+
+Read this full file.
+
+Inspect the current repository state.
+
+Do not rely only on a previous chat summary if the repository is available.
+
+Determine the current sprint from actual code/tests.
+
+State what is already complete.
+
+State the next sprint objective and DoD.
+
+Continue only from there.
+
+If the user sends an updated ZIP/repository:
+
+inspect it
+
+verify the current state
+
+do not assume a previous implementation still matches the plan
+
+44. Test Strategy
+
+The test suite is not judged by the number of tests.
+
+It is judged by the behaviors it proves.
+
+Required categories
+
+Contract tests
+
+valid payloads
+
+invalid payloads
+
+missing fields
+
+invalid business invariants
+
+timestamps
+
+versions
+
+Generator tests
+
+deterministic seed
+
+valid lifecycle generation
+
+dirty modes
+
+Kafka integration tests
+
+produce/consume
+
+record keys
+
+partition behavior
+
+consumer group behavior
+
+Offset / failure tests
+
+no commit when processing fails
+
+replay after crash before commit
+
+DLQ integration tests
+
+bad event goes to DLQ
+
+source metadata preserved
+
+consumer continues afterward
+
+Parquet tests
+
+expected schema
+
+batch flush
+
+readable files
+
+temp-file behavior
+
+failed write does not create valid-looking output
+
+Dedup tests
+
+producer duplicate
+
+replay duplicate
+
+curated uniqueness
+
+DuckDB known-answer tests
+
+Use deterministic datasets so expected results are known.
+
+Schema evolution tests
+
+v1 works
+
+v2 works
+
+mixed stream works
+
+unsupported version is rejected/DLQ'd
+
+Portability / smoke test
+
+Fresh clone → setup → end-to-end path.
+
+Mocking rule
+
+Mocks are useful for isolated unit logic.
+
+But this project must contain real integration scenarios involving actual:
+
+Kafka
+
+Parquet
+
+DuckDB
+
+Otherwise the project is not proving the concepts it was created to learn.
+
+45. Project-Level Definition of Done
+
+Project 4 is portfolio-ready only when all of the following are true.
+
+Setup
+
+Fresh clone can be started from documented instructions.
+
+No hidden local knowledge is required.
+
+No paid service is required.
+
+No secret credential is required for the core project.
+
+Producer
+
+Generates realistic-enough order lifecycle events.
+
+Is reproducible with a seed.
+
+Is configurable.
+
+Does not depend on an external API.
+
+Kafka
+
+Main topic has multiple partitions in the final demo.
+
+order_id key strategy is demonstrated.
+
+Ordering scope is understood.
+
+Consumer-group behavior is demonstrated.
+
+Reliability
+
+Auto commit is disabled in the relevant consumer.
+
+Commit semantics are intentional.
+
+Crash before commit causes replay in a tested scenario.
+
+Tested failure scenario does not silently lose unique logical data.
+
+DLQ
+
+Invalid/unsupported events can be found in the DLQ.
+
+Source metadata is preserved.
+
+Main processing continues after poison data.
+
+Parquet
+
+Data is written in micro-batches.
+
+No file-per-event design.
+
+Temp/incomplete files are not treated as final.
+
+Storage layout is simple and documented.
+
+Duplicates
+
+Raw data may contain duplicates.
+
+Duplicate behavior is measured.
+
+Curated layer deduplicates by logical event identity.
+
+Documentation does not falsely claim exactly-once.
+
+DuckDB
+
+Queries Parquet directly.
+
+Curated view exists.
+
+At least five meaningful analytical capabilities exist.
+
+Known-answer analytics tests exist.
+
+Schema evolution
+
+At least one small justified evolution is demonstrated.
+
+v1/v2 can coexist.
+
+Unsupported future version is handled intentionally.
+
+Observability
+
+Logs contain enough context to investigate failures.
+
+Useful counters/metrics exist.
+
+Failure scenarios are diagnosable.
+
+Tests
+
+Happy path covered.
+
+Crash/replay covered.
+
+Bad data covered.
+
+Sink failure covered.
+
+Integration tests exist.
+
+Documentation
+
+README matches the real code.
+
+Architecture diagram matches the real code.
+
+Failure semantics are documented.
+
+Demo guide is reproducible.
+
+ADRs reflect actual decisions.
+
+No documentation drift.
+
+Understanding
+
+The student can explain the important decisions without memorizing generated answers.
+
+46. Interview Questions This Project Should Prepare
+
+The project should naturally create strong interview discussion.
+
+The student should eventually answer these in their own words.
+
+Architecture
+
+Why event-driven architecture instead of batch polling?
+
+What problem is Kafka solving here?
+
+Why is Kafka not the actual goal of the project?
+
+Why use Parquet instead of sending everything into PostgreSQL?
+
+Why DuckDB?
+
+Kafka
+
+Why is order_id the Kafka key?
+
+What does the key guarantee?
+
+What does it not guarantee?
+
+What is a partition?
+
+What is an offset?
+
+What is a consumer group?
+
+What happens if there are more consumers than partitions?
+
+What happens when a consumer in the group dies?
+
+What ordering does Kafka guarantee?
+
+Reliability
+
+What happens if the consumer crashes after processing but before commit?
+
+Why not commit before processing?
+
+Why do you call the system at-least-once?
+
+Why don't you call it exactly-once?
+
+What is replay?
+
+How do you know your failure handling does not silently lose data?
+
+Duplicates
+
+What is the difference between a duplicate logical event and duplicate delivery?
+
+Where do you deduplicate?
+
+Why allow duplicates in bronze?
+
+Why not add Redis just for deduplication?
+
+Storage
+
+Why Parquet?
+
+Why columnar storage?
+
+Why micro-batching?
+
+Why not one file per event?
+
+What is the small-files problem?
+
+What is the difference between a Kafka partition and a Parquet/data partition?
+
+Why partition by date first?
+
+Contracts
+
+Why does each event have schema_version?
+
+What is backward compatibility?
+
+What is an additive schema change?
+
+When would Schema Registry become justified?
+
+DLQ
+
+What problem does a DLQ solve?
+
+What should go to a DLQ?
+
+What should not go to a DLQ?
+
+Why preserve source topic/partition/offset?
+
+Scale / production discussion
+
+What would change at 1,000× the event volume?
+
+What would you change if this ran in production?
+
+When might Spark/Flink become useful?
+
+When might object storage become useful?
+
+When might Schema Registry become useful?
+
+Why did you intentionally avoid Kubernetes?
+
+47. Parking Lot — Possible Post-Core Extensions
+
+These are not part of the baseline plan.
+
+They exist here specifically so they are not impulsively inserted into the middle of the project.
+
+Only consider them after the core project is complete or a genuine earlier need appears.
+
+Possible extension: MinIO
+
+Purpose:
+
+Learn local object-storage semantics.
+
+Only if object storage itself becomes a learning goal.
+
+Possible extension: Schema Registry + Avro/Protobuf
+
+Purpose:
+
+Deeper cross-service contract governance.
+
+Better after code-based schema evolution is already understood.
+
+Possible extension: second independent consumer group
+
+Example:
+
+A second consumer derives a real-time aggregate or another data product.
+
+Useful for demonstrating that multiple consumer groups can independently consume the same topic.
+
+Possible extension: Parquet compaction
+
+Only if the existing project produces a measurable small-file issue.
+
+Possible extension: Spark / Iceberg
+
+Preferably a separate Project 5 because it creates stronger portfolio differentiation.
+
+Possible extension: Data/AI component
+
+Only if the data platform genuinely feeds a useful AI/ML use case.
+
+Do not add an LLM API merely to label the project "AI Engineering."
+
+48. Stop Rule
+
+Project 4 should not become endless.
+
+After the Project Definition of Done is satisfied, every new feature must answer:
+
+Does it teach a meaningful skill not already proven?
+
+Does it clearly improve interview/portfolio value?
+
+Is that value greater than starting Project 5 and learning a new dimension?
+
+If the answer is not clearly yes:
+
+Stop Project 4.
+
+Document it.
+
+Finish it.
+
+Move on.
+
+49. Expected Portfolio Story
+
+The final portfolio should communicate range.
+
+Project 3
+
+Batch Data Engineering
++ REST/API ingestion
++ PostgreSQL
++ dimensional warehouse
++ incremental loading
++ reliability
++ SQL analytics
+
+Project 4
+
+Event-Driven Data Engineering
++ Kafka
++ consumer groups
++ offsets
++ at-least-once semantics
++ failure replay
++ data contracts
++ DLQ
++ Parquet
++ deduplicated analytics
+
+Together
+
+The intended signal is:
+
+A student candidate who understands more than one Data Engineering paradigm, thinks about failure modes, tests engineering claims, and can explain why architectural decisions were made.
+
+50. Exact Instructions for Every New Chat
+
+Copy/preserve the following instruction as the behavioral contract for future assistants:
+
+Read PROJECT_MASTER_GUIDE.md in full before proposing implementation. Inspect the actual current repository as well.
+
+Treat the guide as the project's North Star, not as an unquestionable specification.
+
+Before every sprint:
+
+Verify the current repository state.
+
+State what is already complete.
+
+State the current sprint objective.
+
+Explain the new concept before implementation.
+
+State the Definition of Done.
+
+State what we are intentionally not building yet.
+
+Teach using:
+
+concept → minimal syntax → why it matters here → small example → my implementation → testing → verification → next step
+
+Do not give me an entire finished system to copy. I want to write and understand the implementation.
+
+When reviewing my code, prioritize:
+
+correctness → architecture → event/business semantics → failure semantics → maintainability → tests → concept understanding → style
+
+Do not move to the next sprint until the current Definition of Done has been verified.
+
+At the same time, do not follow this document blindly. If a decision written here no longer creates enough learning, portfolio, interview, or completion value, raise a RED FLAG before continuing.
+
+A red flag must explain:
+
+what the problem is
+
+what the original decision was
+
+why it was originally chosen
+
+what changed or what new evidence appeared
+
+one or two alternatives
+
+the tradeoffs
+
+the effect on learning value
+
+the effect on portfolio/interview value
+
+the complexity/time cost
+
+Do not change architecture merely because another valid approach exists.
+
+Do not keep a weak architecture merely because "we already decided."
+
+Avoid Technology Bingo and Production Theater.
+
+The project must remain ZERO COST.
+
+Start from the current sprint only. Do not jump ahead.
+
+51. Instructions for the Very First Build Conversation
+
+For the first conversation that starts implementation:
+
+Read this file.
+
+Inspect the current repository if one exists.
+
+Confirm the project is still aligned with the goals.
+
+Start with Sprint 0 only.
+
+Do not immediately generate the entire repository.
+
+Verify current official support/versions before pinning:
+
+Python
+
+Kafka Docker image
+
+Python Kafka client
+
+contract library
+
+Parquet writer
+
+DuckDB
+
+Establish the minimum working repository and ADRs.
+
+Stop when Sprint 0 DoD is complete.
+
+Then explicitly ask/confirm progression to Sprint 1 only in the normal conversational flow.
+
+52. Technical Anchors — Re-Verify at Implementation Time
+
+These are conceptual anchors, not permanent version locks.
+
+Before implementation, future conversations should verify current official documentation.
+
+Expected anchors:
+
+Apache Kafka can run locally with an official/supported Docker setup.
+
+Kafka consumer groups use committed offsets/checkpoints for recovery.
+
+Commit timing affects delivery behavior.
+
+The selected Python Kafka client should support disabling auto commit and explicit commit management.
+
+Parquet is a columnar analytical file format.
+
+DuckDB can query Parquet directly.
+
+Partitioned Parquet datasets can be queried efficiently when partitioning is sensible.
+
+Excessive partitions/small files can create overhead.
+
+Do not trust stale version numbers in this guide.
+
+53. Final Principle
+
+The purpose of Project 4 is not to build the biggest architecture possible.
+
+It is not to collect technology logos.
+
+It is not to imitate Netflix.
+
+It is not to create a project the student cannot explain.
+
+The purpose is to produce a compact, correct, failure-aware event-driven data platform that teaches durable Data Engineering concepts and meaningfully expands the portfolio beyond Project 3.
+
+At every step, return to this question:
+
+Does this teach a useful skill or materially improve the portfolio and the ability to explain engineering decisions in an interview?
+
+If not, it probably does not belong here.
