@@ -4,9 +4,11 @@ Master project guide / handoff for all future ChatGPT conversations
 
 This file is the project's working North Star. Every future conversation that helps build this project should read this file and inspect the current repository state before proposing implementation work.
 
+Current implementation progress is tracked in PROJECT_STATE.md. This master guide defines the project's durable goals, architecture, scope, sprint plan, and rules; do not use it as a running session log.
+
 Important: this guide is authoritative enough to prevent scope drift, but it is not a religion. If a decision written here stops serving the learning, portfolio, interview, or completion goals of the project, the assistant must raise a red flag and explain why. Do not keep a weak decision only because it appears in this document, and do not change a sound decision merely because another approach also exists.
 
-0. Executive Summary
+Executive Summary
 
 Project name
 
@@ -20,28 +22,28 @@ The project should demonstrate a different Data Engineering paradigm from the pr
 
 Project 3
 Batch API ingestion
-    ↓
+↓
 Transform / Validate
-    ↓
+↓
 PostgreSQL staging
-    ↓
+↓
 Dimensional warehouse
-    ↓
+↓
 SQL analytics
 
 Project 4 should demonstrate:
 
 Event Producer
-    ↓
+↓
 Kafka
-    ↓
+↓
 Consumer + Validation
-    ├── invalid / unsupported → DLQ
-    ↓
+├── invalid / unsupported → DLQ
+↓
 Reliable processing
-    ↓
+↓
 Micro-batched Parquet
-    ↓
+↓
 DuckDB curated / analytical layer
 
 Core learning themes
@@ -110,7 +112,7 @@ Infrastructure with realistic accidental billing risk
 
 Prefer local open-source components in Docker where appropriate.
 
-1. Why This Project Exists
+Why This Project Exists
 
 Project 4 is not another generic portfolio repository.
 
@@ -172,22 +174,22 @@ Therefore Project 4 should not spend most of its learning budget proving those s
 
 They may still be used when useful, but they are no longer the main learning objective.
 
-2. What Project 4 Must Not Become
+What Project 4 Must Not Become
 
 The following directions are considered redundant or low-ROI by default.
 
 Do not build another version of:
 
 REST API
-    ↓
+↓
 Python
-    ↓
+↓
 Validation
-    ↓
+↓
 PostgreSQL
-    ↓
+↓
 Star schema
-    ↓
+↓
 SQL analytics
 
 with only a different business domain.
@@ -222,7 +224,7 @@ More retries just to say there are retries
 
 Those concepts are allowed where useful, but Project 4 must earn its place in the portfolio through new engineering dimensions.
 
-3. Future-Proofing and the 2028 Job Timeline
+Future-Proofing and the 2028 Job Timeline
 
 The student expects to apply for Data Engineering / Data-related student positions around 2028.
 
@@ -284,7 +286,7 @@ A later project may also move toward Data/AI Engineering if the market and the s
 
 Project 4 should stay focused.
 
-4. North Star
+North Star
 
 At every meaningful decision, ask:
 
@@ -298,19 +300,23 @@ Is this more valuable than finishing Project 4 and learning a new dimension in P
 
 If not, stop adding features.
 
-5. Engineering Philosophy
+Engineering Philosophy
 
 Prefer
 
 small system
-+ correct architecture
-+ deep understanding
+
+correct architecture
+
+deep understanding
 
 over:
 
 large system
-+ shallow understanding
-+ many technology logos
+
+shallow understanding
+
+many technology logos
 
 Every important technology must answer
 
@@ -320,7 +326,7 @@ The student should be able to answer that question in an interview without sayin
 
 "Because ChatGPT told me to use it."
 
-6. Project Domain
+Project Domain
 
 The simulated domain is e-commerce order lifecycle events.
 
@@ -364,7 +370,7 @@ full microservice architecture
 
 unless a later, explicit engineering reason makes one necessary.
 
-7. Core Event Types
+Core Event Types
 
 Initial event types:
 
@@ -380,17 +386,17 @@ Do not add more event types simply to make the repository look larger.
 
 A new event type must create meaningful learning or testing value.
 
-8. Proposed Event Envelope
+Proposed Event Envelope
 
 Exact field definitions may be refined during Sprint 2, but the conceptual envelope should look roughly like:
 
 {
-  "event_id": "uuid",
-  "event_type": "order_created",
-  "schema_version": 1,
-  "occurred_at": "2026-08-20T15:42:00Z",
-  "order_id": "order-123",
-  "payload": {}
+"event_id": "uuid",
+"event_type": "order_created",
+"schema_version": 1,
+"occurred_at": "2026-08-20T15:42:00Z",
+"order_id": "order-123",
+"payload": {}
 }
 
 Important semantics
@@ -427,7 +433,7 @@ Do not confuse it with ingestion time.
 
 The consumer should later add ingestion metadata.
 
-9. Proposed Payloads
+Proposed Payloads
 
 These are intentionally small.
 
@@ -438,10 +444,10 @@ order_created
 Potential fields:
 
 {
-  "customer_id": "customer-42",
-  "amount": 219.90,
-  "currency": "USD",
-  "item_count": 3
+"customer_id": "customer-42",
+"amount": 219.90,
+"currency": "USD",
+"item_count": 3
 }
 
 Possible invariants:
@@ -459,8 +465,8 @@ payment_completed
 Potential fields:
 
 {
-  "payment_method": "card",
-  "transaction_id": "txn-123"
+"payment_method": "card",
+"transaction_id": "txn-123"
 }
 
 order_cancelled
@@ -468,7 +474,7 @@ order_cancelled
 Potential fields:
 
 {
-  "reason": "customer_request"
+"reason": "customer_request"
 }
 
 order_shipped
@@ -476,61 +482,61 @@ order_shipped
 Potential fields:
 
 {
-  "carrier": "ExampleCarrier",
-  "tracking_id": "track-123"
+"carrier": "ExampleCarrier",
+"tracking_id": "track-123"
 }
 
 Do not create dozens of domain fields "in case they are useful later."
 
-10. Core Architecture
+Core Architecture
 
 ┌────────────────────────────┐
 │ Python Event Producer      │
 │ deterministic simulation   │
 └──────────────┬─────────────┘
-               │
-               ▼
+│
+▼
 ┌────────────────────────────┐
 │ Apache Kafka               │
 │ order-events-v1            │
 │ multiple partitions        │
 └──────────────┬─────────────┘
-               │
-               ▼
+│
+▼
 ┌────────────────────────────┐
 │ Python Consumer Group      │
 │ deserialize                │
 │ validate contract          │
 │ process records            │
 └──────────┬─────────┬───────┘
-           │         │
-     valid │         │ invalid /
-           │         │ unsupported
-           │         ▼
-           │   ┌──────────────────────┐
-           │   │ DLQ                  │
-           │   │ order-events-dlq-v1  │
-           │   └──────────────────────┘
-           ▼
+│         │
+valid │         │ invalid /
+│         │ unsupported
+│         ▼
+│   ┌──────────────────────┐
+│   │ DLQ                  │
+│   │ order-events-dlq-v1  │
+│   └──────────────────────┘
+▼
 ┌────────────────────────────┐
 │ Micro-batched Parquet Sink │
 │ temp file → atomic rename  │
 └──────────────┬─────────────┘
-               │
-               ▼
+│
+▼
 ┌────────────────────────────┐
 │ Local Bronze Data          │
 │ partitioned by event_date  │
 └──────────────┬─────────────┘
-               │
-               ▼
+│
+▼
 ┌────────────────────────────┐
 │ DuckDB                     │
 │ curated / deduplicated     │
 │ analytics                  │
 └────────────────────────────┘
 
-11. Topic Design
+Topic Design
 
 Main topic
 
@@ -577,7 +583,7 @@ for the same order_id is part of the architecture.
 
 Do not split topics prematurely.
 
-12. Delivery Semantics
+Delivery Semantics
 
 This is one of the most important parts of the project.
 
@@ -596,21 +602,21 @@ Use explicit/manual offset management.
 Conceptually:
 
 read record
-    ↓
+↓
 process successfully
-    ↓
+↓
 persist durable result
-    ↓
+↓
 commit offset
 
 For invalid records:
 
 read record
-    ↓
+↓
 validation says unrecoverable bad data
-    ↓
+↓
 publish to DLQ successfully
-    ↓
+↓
 commit source offset
 
 Why commit after processing?
@@ -622,15 +628,15 @@ Expected duplicate scenario
 A key experiment:
 
 Kafka record consumed
-    ↓
+↓
 Parquet write succeeds
-    ↓
+↓
 PROCESS CRASHES
-    ↓
+↓
 offset was not committed
-    ↓
+↓
 consumer restarts
-    ↓
+↓
 Kafka delivers record again
 
 This is not a bug in the learning project.
@@ -639,7 +645,7 @@ It is evidence of at-least-once behavior.
 
 The project must demonstrate and document it.
 
-13. Duplicate Strategy
+Duplicate Strategy
 
 The project must distinguish two cases.
 
@@ -673,7 +679,7 @@ Exactly-once processing
 
 unless the project later proves exactly-once semantics properly.
 
-14. Dead Letter Queue Semantics
+Dead Letter Queue Semantics
 
 The DLQ is for records that cannot be processed successfully because of non-transient data/contract problems.
 
@@ -714,7 +720,7 @@ temporary unavailable dependency
 
 should not automatically be classified as poison data.
 
-15. Parquet Storage Design
+Parquet Storage Design
 
 Goal
 
@@ -733,12 +739,12 @@ small-file tradeoffs
 Initial layout
 
 data/
-  bronze/
-    order_events/
-      event_date=2026-08-20/
-        batch_<uuid>.parquet
-  temp/
-  rejected/
+bronze/
+order_events/
+event_date=2026-08-20/
+batch_<uuid>.parquet
+temp/
+rejected/
 
 rejected/ is optional for local debugging. The official invalid-event path is the DLQ.
 
@@ -782,25 +788,25 @@ consumer_instance_id
 
 only if it actually improves debugging.
 
-16. Atomic File Publishing
+Atomic File Publishing
 
 Parquet output should not become visible as a completed batch until writing succeeds.
 
 Conceptually:
 
 buffer records
-    ↓
+↓
 write data/temp/<temporary-name>.parquet
-    ↓
+↓
 close / verify successful write
-    ↓
+↓
 atomic rename
-    ↓
+↓
 data/bronze/.../<final-name>.parquet
 
 Temporary/incomplete files must not be treated as valid analytical data.
 
-17. Micro-Batching
+Micro-Batching
 
 Do not write one Parquet file per Kafka event.
 
@@ -826,7 +832,7 @@ number of files
 
 failure boundary
 
-18. DuckDB Analytical Layer
+DuckDB Analytical Layer
 
 DuckDB is used because it can query Parquet directly and avoids turning Project 4 back into another PostgreSQL warehouse project.
 
@@ -866,7 +872,7 @@ SQL plus a reproducible demo is enough.
 
 Do not spend project time building a dashboard unless there is a specific later reason.
 
-19. Proposed Core Technology Stack
+Proposed Core Technology Stack
 
 Python
 
@@ -960,7 +966,7 @@ Purpose:
 
 Prove behavior, especially failure semantics.
 
-20. Technologies That Are NOT Included by Default
+Technologies That Are NOT Included by Default
 
 Do not add these automatically:
 
@@ -996,7 +1002,7 @@ This does not mean they are bad tools.
 
 It means Project 4 must justify them before paying their complexity cost.
 
-21. Why Certain Technologies Are Excluded
+Why Certain Technologies Are Excluded
 
 Spark / Flink
 
@@ -1046,45 +1052,43 @@ timing metrics
 
 Only add a full monitoring stack if a concrete debugging/observability problem justifies it.
 
-22. Initial Repository Structure
+Initial Repository Structure
 
 This is a starting target, not an enterprise abstraction mandate.
 
 project4/
-  src/
-    config.py
+src/
+config.py
 
-    contracts/
-      events.py
+contracts/
+  events.py
 
-    producer/
-      generator.py
-      app.py
+producer/
+  generator.py
+  app.py
 
-    consumer/
-      app.py
-      processor.py
-      dlq.py
+consumer/
+  app.py
+  processor.py
+  dlq.py
 
-    storage/
-      parquet_sink.py
+storage/
+  parquet_sink.py
 
-    analytics/
-      queries.sql
+analytics/
+  queries.sql
 
-  tests/
-    unit/
-    integration/
+tests/
+unit/
+integration/
 
-  docs/
-    decisions/
-    diagrams/
+docs/
+diagrams/
 
-  data/                  # gitignored
+data/                  # gitignored
 
-  docker-compose.yml
-  pyproject.toml
-  README.md
+docker-compose.yml
+pyproject.toml
 
 Do not create prematurely
 
@@ -1100,26 +1104,26 @@ generic service abstractions
 
 An abstraction should enter when there is a real problem it solves.
 
-23. Required Learning Workflow
+Required Learning Workflow
 
 Every future assistant should teach and build using this sequence:
 
 Concept
-    ↓
+↓
 Minimal syntax / API
-    ↓
+↓
 Why it is needed here
-    ↓
+↓
 Small isolated example
-    ↓
+↓
 Student implementation
-    ↓
+↓
 Testing
-    ↓
+↓
 Verification
-    ↓
+↓
 Definition of Done
-    ↓
+↓
 Next step
 
 Important behavioral rule
@@ -1150,7 +1154,7 @@ If a concept is simple and clearly understood, explain it and continue.
 
 The goal is understanding, not ceremony.
 
-24. Sprint Discipline
+Sprint Discipline
 
 Before every sprint:
 
@@ -1172,7 +1176,7 @@ Do not mark a sprint complete because the code "looks done."
 
 Require verification.
 
-25. Sprint Map
+Sprint Map
 
 Sprint
 
@@ -1286,7 +1290,7 @@ Portfolio Finish
 
 README/demo/interview-ready
 
-26. Sprint 0 — Scope Freeze, Decisions, and Bootstrap
+Sprint 0 — Scope Freeze, Decisions, and Bootstrap
 
 Expected time
 
@@ -1302,19 +1306,13 @@ problem framing
 
 engineering tradeoffs
 
-Architecture Decision Records (ADRs)
-
 difference between "decision for now" and "permanent architecture"
 
 Implement
 
 clean repository
 
-README skeleton
-
-docs/decisions/
-
-short ADRs for:
+confirm and understand the rationale for:
 
 why event-driven
 
@@ -1327,6 +1325,10 @@ why DuckDB
 why Spark is not included now
 
 why Airflow is not included now
+
+No separate ADR/decision files are required. The goal is understanding the decisions, not producing decision-documentation artifacts.
+
+README is intentionally deferred to Sprint 12, when the working system exists and the documentation can reflect reality.
 
 verify currently supported versions for:
 
@@ -1386,7 +1388,7 @@ Red flag checkpoint
 
 If Sprint 0 already requires 8–10 containers or a complex distributed stack, stop. The architecture has drifted.
 
-27. Sprint 1 — Kafka Fundamentals and Local Broker
+Sprint 1 — Kafka Fundamentals and Local Broker
 
 Expected time
 
@@ -1482,7 +1484,7 @@ Red flag checkpoint
 
 If most time is going into Kafka configuration unrelated to the learning objective, simplify the configuration and return to a minimal development setup.
 
-28. Sprint 2 — Versioned Event Contracts
+Sprint 2 — Versioned Event Contracts
 
 Expected time
 
@@ -1570,7 +1572,7 @@ Red flag checkpoint
 
 If the contract grows into dozens of fields, reduce it. The domain exists to support engineering concepts.
 
-29. Sprint 3 — Realistic Deterministic Producer
+Sprint 3 — Realistic Deterministic Producer
 
 Expected time
 
@@ -1650,7 +1652,7 @@ Red flag checkpoint
 
 If work starts turning into a full store backend with inventory, user services, or product APIs, stop. That is domain scope creep.
 
-30. Sprint 4 — Partitions, Keys, and Consumer Groups
+Sprint 4 — Partitions, Keys, and Consumer Groups
 
 Expected time
 
@@ -1732,7 +1734,7 @@ Red flag checkpoint
 
 Do not add partitions because "production systems have many partitions." Add and study them because the experiment teaches ordering and parallelism.
 
-31. Sprint 5 — Manual Offsets and At-Least-Once Semantics
+Sprint 5 — Manual Offsets and At-Least-Once Semantics
 
 Expected time
 
@@ -1822,7 +1824,7 @@ Red flag checkpoint
 
 Do not "solve duplicates" before understanding why duplicates occur. Learn the semantics first.
 
-32. Sprint 6 — Validation Failures and DLQ
+Sprint 6 — Validation Failures and DLQ
 
 Expected time
 
@@ -1902,7 +1904,7 @@ Red flag checkpoint
 
 If every exception is automatically sent to the DLQ, stop. Infrastructure failure and bad data are different categories.
 
-33. Sprint 7 — Micro-Batched Parquet Sink
+Sprint 7 — Micro-Batched Parquet Sink
 
 Expected time
 
@@ -1965,9 +1967,9 @@ Definition of Done
 This path works:
 
 Producer
-  → Kafka
-  → Consumer
-  → Parquet
+→ Kafka
+→ Consumer
+→ Parquet
 
 And:
 
@@ -1993,7 +1995,7 @@ Red flag checkpoint
 
 If a small demo generates hundreds or thousands of tiny Parquet files, stop and revisit batching/partitioning before continuing.
 
-34. Sprint 8 — Replay, Duplicate Delivery, and Deduplication
+Sprint 8 — Replay, Duplicate Delivery, and Deduplication
 
 Expected time
 
@@ -2090,7 +2092,7 @@ Red flag checkpoint
 
 If deduplication starts requiring an entirely new database solely to hide duplicate files, ask whether curated deduplication is the better solution for this portfolio scope.
 
-35. Sprint 9 — DuckDB Analytics
+Sprint 9 — DuckDB Analytics
 
 Expected time
 
@@ -2178,7 +2180,7 @@ Red flag checkpoint
 
 If analytics grows into a BI project, stop. The purpose is to prove the data product is useful, not build a reporting company.
 
-36. Sprint 10 — Schema Evolution
+Sprint 10 — Schema Evolution
 
 Expected time
 
@@ -2256,7 +2258,7 @@ Red flag checkpoint
 
 If there is no business or learning reason for the schema change, do not invent a version solely to say "schema evolution."
 
-37. Sprint 11 — Observability, Tests, CI, and Portability
+Sprint 11 — Observability, Tests, CI, and Portability
 
 Expected time
 
@@ -2394,7 +2396,7 @@ What failure can we currently not understand without them?
 
 If there is no strong answer, do not add them.
 
-38. Sprint 12 — Portfolio Finish, Demo, and Interview Preparation
+Sprint 12 — Portfolio Finish, Demo, and Interview Preparation
 
 Expected time
 
@@ -2455,8 +2457,6 @@ Documentation
 demo guide
 
 failure semantics document
-
-ADRs
 
 known limitations
 
@@ -2528,7 +2528,7 @@ Red flag checkpoint
 
 If the project already proves its intended skills and the next feature adds little learning value, finish Project 4 and save the new dimension for Project 5.
 
-39. Red Flag Protocol — Mandatory
+Red Flag Protocol — Mandatory
 
 Future assistants must not execute this guide blindly.
 
@@ -2675,7 +2675,7 @@ Do not keep a dependency/version solely because this document mentioned it.
 
 Versions must be re-verified when implementation begins.
 
-40. What to Do When a Red Flag Appears
+What to Do When a Red Flag Appears
 
 Before making a large change:
 
@@ -2707,8 +2707,6 @@ Make a recommendation.
 
 If the decision changes:
 
-update the ADR
-
 update this guide if necessary
 
 update README/architecture docs when relevant
@@ -2723,19 +2721,19 @@ But:
 
 Both sides require reasoning.
 
-41. Technology Gate
+Technology Gate
 
 Before adding any significant technology/dependency, answer:
 
-1. What concrete problem does it solve right now?
+What concrete problem does it solve right now?
 
-2. What meaningful new concept will the student learn?
+What meaningful new concept will the student learn?
 
-3. Why is the current stack insufficient?
+Why is the current stack insufficient?
 
-4. What is the complexity/setup/testing/maintenance cost?
+What is the complexity/setup/testing/maintenance cost?
 
-5. If its logo disappeared from the README, would it still deserve to exist?
+If its logo disappeared from the README, would it still deserve to exist?
 
 If there are no strong answers, do not add it.
 
@@ -2767,7 +2765,7 @@ not:
 
 never
 
-42. How Future Chats Should Review Code
+How Future Chats Should Review Code
 
 When the student sends code for review, prioritize in this order:
 
@@ -2809,7 +2807,7 @@ Does the contract actually express the business rules?
 
 Is the code testable without unnecessary abstraction?
 
-43. How Future Chats Should Progress
+How Future Chats Should Progress
 
 At the beginning of each new conversation:
 
@@ -2835,7 +2833,7 @@ verify the current state
 
 do not assume a previous implementation still matches the plan
 
-44. Test Strategy
+Test Strategy
 
 The test suite is not judged by the number of tests.
 
@@ -2941,7 +2939,7 @@ DuckDB
 
 Otherwise the project is not proving the concepts it was created to learn.
 
-45. Project-Level Definition of Done
+Project-Level Definition of Done
 
 Project 4 is portfolio-ready only when all of the following are true.
 
@@ -3061,7 +3059,7 @@ Failure semantics are documented.
 
 Demo guide is reproducible.
 
-ADRs reflect actual decisions.
+Documented design decisions reflect the actual implementation.
 
 No documentation drift.
 
@@ -3069,7 +3067,7 @@ Understanding
 
 The student can explain the important decisions without memorizing generated answers.
 
-46. Interview Questions This Project Should Prepare
+Interview Questions This Project Should Prepare
 
 The project should naturally create strong interview discussion.
 
@@ -3181,7 +3179,7 @@ When might Schema Registry become useful?
 
 Why did you intentionally avoid Kubernetes?
 
-47. Parking Lot — Possible Post-Core Extensions
+Parking Lot — Possible Post-Core Extensions
 
 These are not part of the baseline plan.
 
@@ -3227,7 +3225,7 @@ Only if the data platform genuinely feeds a useful AI/ML use case.
 
 Do not add an LLM API merely to label the project "AI Engineering."
 
-48. Stop Rule
+Stop Rule
 
 Project 4 should not become endless.
 
@@ -3249,32 +3247,47 @@ Finish it.
 
 Move on.
 
-49. Expected Portfolio Story
+Expected Portfolio Story
 
 The final portfolio should communicate range.
 
 Project 3
 
 Batch Data Engineering
-+ REST/API ingestion
-+ PostgreSQL
-+ dimensional warehouse
-+ incremental loading
-+ reliability
-+ SQL analytics
+
+REST/API ingestion
+
+PostgreSQL
+
+dimensional warehouse
+
+incremental loading
+
+reliability
+
+SQL analytics
 
 Project 4
 
 Event-Driven Data Engineering
-+ Kafka
-+ consumer groups
-+ offsets
-+ at-least-once semantics
-+ failure replay
-+ data contracts
-+ DLQ
-+ Parquet
-+ deduplicated analytics
+
+Kafka
+
+consumer groups
+
+offsets
+
+at-least-once semantics
+
+failure replay
+
+data contracts
+
+DLQ
+
+Parquet
+
+deduplicated analytics
 
 Together
 
@@ -3282,7 +3295,7 @@ The intended signal is:
 
 A student candidate who understands more than one Data Engineering paradigm, thinks about failure modes, tests engineering claims, and can explain why architectural decisions were made.
 
-50. Exact Instructions for Every New Chat
+Exact Instructions for Every New Chat
 
 Copy/preserve the following instruction as the behavioral contract for future assistants:
 
@@ -3348,7 +3361,7 @@ The project must remain ZERO COST.
 
 Start from the current sprint only. Do not jump ahead.
 
-51. Instructions for the Very First Build Conversation
+Instructions for the Very First Build Conversation
 
 For the first conversation that starts implementation:
 
@@ -3376,13 +3389,13 @@ Parquet writer
 
 DuckDB
 
-Establish the minimum working repository and ADRs.
+Establish the minimum working repository and confirm the rationale for the core technology decisions.
 
 Stop when Sprint 0 DoD is complete.
 
 Then explicitly ask/confirm progression to Sprint 1 only in the normal conversational flow.
 
-52. Technical Anchors — Re-Verify at Implementation Time
+Technical Anchors — Re-Verify at Implementation Time
 
 These are conceptual anchors, not permanent version locks.
 
@@ -3408,7 +3421,7 @@ Excessive partitions/small files can create overhead.
 
 Do not trust stale version numbers in this guide.
 
-53. Final Principle
+Final Principle
 
 The purpose of Project 4 is not to build the biggest architecture possible.
 
