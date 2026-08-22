@@ -348,3 +348,256 @@ Then build the deterministic event generator and producer incrementally.
 
 Do not jump ahead to reliable consumer processing, DLQ, Parquet, DuckDB, or later-sprint work.
 
+2026-08-22 — Sprint 3
+
+Session Goal
+
+Learn the new producer-behavior concepts required by Sprint 3, then build and verify a realistic deterministic Kafka producer incrementally without moving into consumer reliability or later-sprint storage/analytics work.
+
+Completed
+
+Inspected the uploaded repository ZIP and confirmed Sprint 0, Sprint 1, and Sprint 2 were COMPLETE and VERIFIED while Sprint 3 had not started in the uploaded repository.
+
+Noted one documentation drift issue: LEARNING_PROFILE.md still contained an older current-status line saying Sprint 2 had not started, while PROJECT_STATE.md, DAILY_REPORT.md, the implemented contract code, and tests all showed Sprint 2 was complete. This did not justify repeating Sprint 2 verification.
+
+Learned and clarified the Sprint 3 producer concepts before implementation:
+
+producer acknowledgements and the practical meaning of acks
+
+delivery callbacks and asynchronous delivery results
+
+immediate/local producer failures vs final delivery failures
+
+Kafka record keys and why order_id is the correct key for per-order partition affinity
+
+Kafka ordering scope: ordering is guaranteed within a partition, not globally across a topic
+
+deterministic simulation
+
+reproducibility with random seeds
+
+why generation rate must be separated from logical event generation
+
+Built src/producer/generator.py.
+
+Implemented deterministic generation using a dedicated random.Random(seed) instance rather than global random state.
+
+Implemented deterministic order IDs, customer IDs, event IDs, transaction IDs, tracking IDs, and event timestamps so repeated runs are reproducible.
+
+Used a fixed base event time and deterministic increments rather than datetime.now().
+
+Made event_count represent the exact requested number of events rather than the number of orders.
+
+Implemented coherent generated order lifecycles with the following valid paths:
+
+order_created -> order_cancelled
+
+order_created -> payment_completed
+
+order_created -> payment_completed -> order_shipped
+
+Allowed the generated stream to end with an incomplete but valid in-progress lifecycle when event_count stops the simulation between lifecycle stages.
+
+Added deterministic realistic variation for:
+
+item_count
+
+amount
+
+payment_method
+
+cancellation reason
+
+carrier
+
+Generated monetary values through integer cents and Decimal rather than generating money through binary floating-point values.
+
+Added input validation so negative event_count values raise ValueError while event_count=0 remains a valid empty stream.
+
+Created tests/test_producer_generator.py.
+
+Added generator tests covering:
+
+same seed produces the same event sequence
+
+different seeds change the generated sequence
+
+returned event count exactly matches the requested event_count
+
+generated order lifecycles remain coherent
+
+negative event_count is rejected
+
+Built src/producer/app.py as the real Sprint 3 Kafka producer entry point.
+
+Connected the deterministic generator directly to the existing Sprint 2 Pydantic event models.
+
+Serialized events using model_dump_json().
+
+Used event.order_id as the Kafka record key for every produced event.
+
+Configured the producer with:
+
+bootstrap.servers=localhost:9092
+
+acks=all
+
+Added a delivery callback that records delivery failures instead of allowing them to be silently ignored.
+
+Added producer.poll(0) during production so completed delivery callbacks can be serviced while the producer is running.
+
+Used producer.flush() at shutdown and checked for remaining messages.
+
+Made final delivery failures fail the run with RuntimeError rather than allowing a false-success process exit.
+
+Refactored the producer into run_producer(event_count, seed, generation_rate) so one producer run is reusable and configurable rather than hard-coded as top-level script logic.
+
+Added the standard Python main entry-point guard so importing the module does not automatically start a producer run.
+
+Added configurable generation rate:
+
+positive value -> approximate events per second
+
+0 -> send as fast as possible
+
+negative value -> rejected with ValueError
+
+Kept generation rate outside the deterministic generator so changing send speed does not change the logical generated event sequence.
+
+Added argparse command-line configuration for:
+
+--event-count
+
+--seed
+
+--generation-rate
+
+Added graceful KeyboardInterrupt handling:
+
+Ctrl+C stops further production
+
+pending producer work is flushed in finally
+
+producer can be restarted immediately afterward
+
+Added successful-delivery counting through the delivery callback so normal and interrupted runs report actual acknowledged deliveries rather than merely the number of events originally requested.
+
+Verification
+
+Verified deterministic generation manually:
+
+generate_events(event_count=20, seed=42) == generate_events(event_count=20, seed=42) -> True
+
+generate_events(event_count=20, seed=42) == generate_events(event_count=20, seed=99) -> False
+
+len(generate_events(event_count=20, seed=42)) -> 20
+
+Inspected a generated stream and confirmed coherent per-order event sequences such as:
+
+order_created -> payment_completed -> order_shipped
+
+order_created -> order_cancelled
+
+Ran:
+
+python -m pytest -v tests/test_producer_generator.py
+
+All 5 Sprint 3 generator tests passed.
+
+Verified successful Kafka delivery with delivery callbacks and observed records acknowledged on orders.events.v1 with partition and offset information.
+
+Performed an intentional producer failure test by temporarily pointing bootstrap.servers to localhost:9999 and setting a short message timeout.
+
+Observed connection failures and five final delivery callback failures.
+
+Confirmed the application surfaced the failure and terminated with:
+
+RuntimeError: 5 messages failed delivery
+
+Restored the real broker configuration afterward:
+
+localhost:9092
+
+acks=all
+
+Verified invalid generation rate from the CLI:
+
+python -m src.producer.app --event-count 5 --seed 42 --generation-rate -1
+
+The run failed predictably with:
+
+ValueError: generation_rate must be non-negative
+
+Verified graceful stop and restart by running a throttled producer, interrupting it with Ctrl+C, allowing final flush behavior to complete, and then immediately running the producer again successfully.
+
+Performed the final Sprint 3 production verification on the current implementation:
+
+python -m src.producer.app --event-count 1000 --seed 42 --generation-rate 0
+
+Result:
+
+Successfully delivered 1000 events
+
+No silent delivery errors or RuntimeError occurred during the successful 1,000-event run.
+
+No external API was introduced.
+
+No reliable-consumer processing, manual offset strategy, DLQ, Parquet sink, DuckDB analytics, or other later-sprint components were added.
+
+Learning Workflow Adjustments
+
+When a refactor is motivated by behavior that has not yet been made concrete, first demonstrate the concrete problem before introducing the abstraction. The event_count/order_count distinction became clearer after a real multi-event lifecycle existed.
+
+Keep implementation steps narrow when moving from a learned concept into a new API surface. In particular, first connect one generated event to Kafka, then generalize to the event loop, then add delivery callbacks/error handling, rather than introducing the complete producer structure at once.
+
+Continue preserving learner-written core Python logic while providing low-value CLI/configuration plumbing directly once the underlying behavior is understood.
+
+Sprint Result
+
+Sprint 3 is COMPLETE and VERIFIED.
+
+The Sprint 3 Definition of Done was satisfied in practice:
+
+the same seed reproduces the same logical event sequence
+
+different seeds produce different deterministic sequences
+
+generated lifecycles are coherent enough for later ordering, replay, failure, and analytics work
+
+order_id is used as the Kafka record key
+
+event count, generation rate, and seed are configurable
+
+approximately 1,000 events were produced successfully with no silent delivery errors
+
+producer delivery errors are surfaced clearly and cause a failed run
+
+the producer supports graceful Ctrl+C interruption and can be restarted immediately
+
+there is no external API dependency
+
+Next Session
+
+Begin Sprint 4 — Partitions, Keys, and Consumer Groups.
+
+Before implementation, inspect the actual updated repository and read PROJECT_MASTER_GUIDE.md, LEARNING_PROFILE.md, PROJECT_STATE.md, and DAILY_REPORT.md.
+
+Start with the Sprint 4 concepts before implementation:
+
+ordering within a partition
+
+partition-key distribution
+
+consumer groups
+
+partition assignment
+
+rebalancing
+
+relationship between partition count and consumer parallelism
+
+Then change the main topic to three partitions and build only the basic observational consumer required by Sprint 4.
+
+The Sprint 4 consumer should log topic, partition, offset, key, and event identity, then be used to demonstrate one-consumer and two-consumer same-group behavior, key-to-partition consistency, distribution across partitions, and reassignment after stopping one consumer.
+
+Do not build the final offset commit strategy, DLQ, Parquet, DuckDB, or later-sprint components yet.
