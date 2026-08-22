@@ -191,3 +191,160 @@ Pydantic fundamentals
 Then build the event contracts incrementally according to PROJECT_MASTER_GUIDE.md and LEARNING_PROFILE.md.
 
 Do not assume that any Pydantic experiment or Sprint 2 implementation shown conversationally was created or executed. No Sprint 2 code has been implemented yet.
+
+2026-08-21 — Sprint 2
+
+Session Goal
+
+Learn the event-contract concepts required by the project and implement/verify the complete Sprint 2 contract layer without building later-sprint components.
+
+Completed
+
+Inspected the actual repository state before starting and confirmed Sprint 0 and Sprint 1 were COMPLETE and VERIFIED while Sprint 2 had not started.
+
+Learned and clarified:
+
+data contract
+
+envelope vs payload
+
+schema version
+
+event time vs ingestion time
+
+Pydantic BaseModel validation
+
+strict validation
+
+field constraints
+
+nested models
+
+Literal-based contract restrictions
+
+discriminated unions
+
+TypeAdapter validation
+
+structured ValidationError output
+
+Skipped a disposable pydantic_experiment.py after determining that a separate experiment would add little learning value. Pydantic was learned directly while building the real contract layer.
+
+Created src/contracts/events.py.
+
+Implemented a common EventEnvelope containing event_id, event_type, schema_version, occurred_at, and order_id.
+
+Restricted event_type to the four core events and schema_version to version 1.
+
+Used strict=True and extra="forbid" so invalid types and unexpected fields do not silently pass through the contract.
+
+Implemented OrderCreatedPayload with required customer_id, positive Decimal amount, required currency, and positive integer item_count.
+
+Chose Decimal for amount instead of float to avoid binary floating-point precision issues for monetary values.
+
+Implemented the remaining payload models:
+
+PaymentCompletedPayload
+
+OrderCancelledPayload
+
+OrderShippedPayload
+
+Implemented the four concrete event models:
+
+OrderCreatedEvent
+
+PaymentCompletedEvent
+
+OrderCancelledEvent
+
+OrderShippedEvent
+
+Each concrete event narrows event_type to its own Literal and validates the appropriate nested payload.
+
+Implemented an event discriminated union using event_type and created a TypeAdapter so generic incoming JSON can be validated and routed automatically to the correct concrete event model.
+
+Created tests/test_event_contracts.py.
+
+Verified the happy path for order_created and confirmed that the discriminated union returns OrderCreatedEvent with a validated nested payload.
+
+Verified JSON → model → JSON → model round-trip behavior.
+
+Verified predictable rejection of:
+
+missing required fields
+
+wrong types
+
+non-positive amount
+
+unsupported event types
+
+unsupported schema versions
+
+unexpected extra payload fields
+
+Verified valid parsing for payment_completed, order_cancelled, and order_shipped.
+
+Verified structured Pydantic ValidationError information for invalid contracts.
+
+Verification
+
+Ran:
+
+python -m pytest tests/test_event_contracts.py -v
+
+All 11 Sprint 2 tests passed.
+
+A direct pytest invocation initially produced ModuleNotFoundError for src; using python -m pytest from the project root resolved the invocation-path issue without changing the project code.
+
+Learning Workflow Adjustments
+
+Do not require repetitive manual implementation after a pattern is already understood; provide low-value mechanical repetition directly and preserve learner effort for concepts and core logic.
+
+Do not create disposable experiments merely because a new library is involved when a minimal real-project implementation can teach the same API safely and more efficiently.
+
+Sprint Result
+
+Sprint 2 is COMPLETE and VERIFIED.
+
+The Sprint 2 Definition of Done was satisfied in practice:
+
+all four core event types have explicit contracts
+
+all four have meaningful validation coverage
+
+invalid data fails predictably
+
+validation errors are structured and understandable
+
+required JSON/model round-trip behavior works
+
+unsupported event types and schema versions are rejected
+
+no speculative fields were added
+
+Next Session
+
+Begin Sprint 3 — Realistic Deterministic Producer.
+
+Sprint 3 has NOT started yet.
+
+Before implementation, inspect the actual updated repository and read PROJECT_MASTER_GUIDE.md, LEARNING_PROFILE.md, PROJECT_STATE.md, and DAILY_REPORT.md.
+
+Start with the Sprint 3 concepts:
+
+producer acknowledgements at a practical level
+
+delivery callback/error handling
+
+Kafka keys
+
+deterministic simulation
+
+reproducibility with random seeds
+
+Then build the deterministic event generator and producer incrementally.
+
+Do not jump ahead to reliable consumer processing, DLQ, Parquet, DuckDB, or later-sprint work.
+

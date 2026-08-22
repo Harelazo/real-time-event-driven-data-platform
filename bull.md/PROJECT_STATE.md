@@ -10,11 +10,13 @@ Sprint 0 — Scope Freeze, Decisions, and Bootstrap: COMPLETE and VERIFIED.
 
 Sprint 1 — Kafka Fundamentals and Local Broker: COMPLETE and VERIFIED.
 
-Next sprint: Sprint 2 — Versioned Event Contracts.
+Sprint 2 — Versioned Event Contracts: COMPLETE and VERIFIED.
 
-Sprint 2 has NOT started yet.
+Next sprint: Sprint 3 — Realistic Deterministic Producer.
 
-Do not proceed beyond Sprint 2 until its Definition of Done is verified.
+Sprint 3 has NOT started yet.
+
+Do not proceed beyond Sprint 3 until its Definition of Done is verified.
 
 What Sprint 0 Completed
 
@@ -325,31 +327,169 @@ The next conversation must inspect the actual updated repository/ZIP rather than
 
 Sprint 2 Objective
 
-Build explicit, versioned event contracts before implementing the real producer.
+Define explicit, versioned event contracts before implementing the real producer so the project does not pass arbitrary JSON through Kafka.
 
-Sprint 2 should begin with the concepts required to understand the design:
+What Sprint 2 Completed
+
+Learned and clarified the concepts required for event contracts:
 
 data contracts
 
 envelope vs payload
 
+schema version
+
+contract validation
+
+business validation
+
 event time vs ingestion time
 
-schema versioning at the introductory level
+Pydantic BaseModel validation and serialization
 
-Pydantic BaseModel and validation fundamentals
+discriminated unions
 
-Then build the minimum event contract implementation required by PROJECT_MASTER_GUIDE.md.
+Implemented the Sprint 2 event contract layer in:
 
-Sprint 2 has NOT started yet.
+src/contracts/events.py
 
-No Pydantic experiment or Sprint 2 implementation should be assumed to exist from the previous conversation.
+Implemented a common EventEnvelope with:
+
+event_id as UUID
+
+event_type restricted to the four supported core event types
+
+schema_version explicitly restricted to version 1
+
+occurred_at as datetime
+
+order_id as a required non-empty string
+
+strict validation
+
+extra fields forbidden
+
+Implemented the four payload models:
+
+OrderCreatedPayload
+
+PaymentCompletedPayload
+
+OrderCancelledPayload
+
+OrderShippedPayload
+
+Implemented the four concrete event models:
+
+OrderCreatedEvent
+
+PaymentCompletedEvent
+
+OrderCancelledEvent
+
+OrderShippedEvent
+
+Each concrete event narrows event_type to its own Literal value and validates its own payload model.
+
+Implemented a Pydantic discriminated union keyed by event_type and a TypeAdapter so arbitrary incoming event JSON can be routed to the correct concrete event model automatically.
+
+Implemented minimal business invariants without adding speculative fields:
+
+required IDs and other required string fields must be non-empty
+
+amount must be positive
+
+item_count must be a positive integer
+
+unknown fields are rejected
+
+unsupported event types are rejected
+
+unsupported schema versions are rejected
+
+The order-created amount uses Decimal rather than float so monetary values are represented without binary floating-point precision issues.
+
+No standalone pydantic_experiment.py was created. The Pydantic concepts were learned directly through the real Sprint 2 contract implementation instead of a disposable experiment.
+
+Sprint 2 Tests
+
+Added:
+
+tests/test_event_contracts.py
+
+The test suite contains 11 Sprint 2 tests.
+
+Verified:
+
+valid order_created parsing
+
+JSON → model → JSON → model round trip
+
+missing required field rejection
+
+wrong type rejection
+
+invalid amount rejection
+
+unsupported event type rejection
+
+unsupported schema version rejection
+
+valid payment_completed parsing
+
+valid order_cancelled parsing
+
+valid order_shipped parsing
+
+extra payload field rejection
+
+The tests also verify that the discriminated union selects the correct concrete event model and that Pydantic returns structured ValidationError data for invalid contracts.
+
+Sprint 2 Verification Evidence
+
+The Sprint 2 test file was run with:
+
+python -m pytest tests/test_event_contracts.py -v
+
+All 11 tests passed.
+
+Sprint 2 Definition of Done Status
+
+COMPLETE and VERIFIED.
+
+Every core event type has an explicit documented contract.
+
+Every core event type has meaningful validation coverage.
+
+Invalid data fails predictably through Pydantic ValidationError.
+
+Validation errors are structured and inspectable through errors().
+
+No speculative fields were added.
+
+The required round-trip and invalid-input verification cases from PROJECT_MASTER_GUIDE.md were demonstrated successfully.
+
+Do not repeat Sprint 2 verification in the next conversation unless repository inspection shows that the expected files, contract definitions, or tests are missing or broken.
+
+Repository Notes
+
+README.md is intentionally deferred to Sprint 12 / portfolio finish.
+
+Separate ADR / docs/decisions files are intentionally not required. Important technology decisions still need to be understood and explainable in conversation and code review.
+
+An automatically generated src/real_time_event_driven_data_platform.egg-info/ directory appeared after editable/local project installation during Sprint 0; it was removed.
+
+*.egg-info/ was added to .gitignore.
+
+Sprint 1 added docker-compose.yml and the small producer/consumer Kafka experiment files.
+
+Sprint 2 added the event contract implementation under src/contracts/events.py and its verification tests under tests/test_event_contracts.py.
+
+The next conversation must inspect the actual updated repository/ZIP rather than assuming these files exist solely from this state document.
 
 Intentionally Not Building Yet
 
 Do not begin these until their planned sprints:
-
-real project producer implementation beyond the planned contract work
 
 reliable consumer / manual offset processing
 
@@ -359,21 +499,27 @@ Parquet storage pipeline
 
 DuckDB analytical layer
 
-schema evolution beyond the planned introductory/versioning work
+full schema evolution beyond the version-1 contract boundary established in Sprint 2
 
 observability / CI
 
 portfolio README
 
+Schema Registry and a complex compatibility framework remain intentionally out of scope.
+
 Learning Workflow Reminder
 
-For genuinely new Python libraries/APIs, use a worked-example-first approach:
+For genuinely new Python libraries/APIs, use a worked-example-first approach when it adds learning value:
 
 complete minimal runnable example
 → explain how the pieces connect
 → explain important syntax and concepts
+→ learner implements the meaningful core logic
 → run/verify
-→ learner modifies or reproduces a similar version
+
+Do not create disposable experiments or repetitive typing exercises when the concept is already understood and the same learning can happen safely in production project code.
+
+For repetitive implementation after the concept is understood, provide the mechanical code directly rather than turning it into low-value busywork.
 
 For incidental non-Python syntax such as YAML, Docker Compose, infrastructure configuration, or shell plumbing, provide ready-to-paste code/configuration and explain what the relevant parts do and why. Do not require the learner to reconstruct or memorize peripheral syntax.
 
@@ -389,14 +535,26 @@ Read DAILY_REPORT.md.
 
 Inspect the actual updated repository and files.
 
-Confirm Sprint 0 and Sprint 1 evidence still exists in the repository.
+Confirm Sprint 0, Sprint 1, and Sprint 2 evidence exists in the repository.
 
-Confirm Sprint 1 is COMPLETE and VERIFIED.
+Confirm Sprint 2 is COMPLETE and VERIFIED.
 
-Confirm Sprint 2 has NOT started.
+Confirm Sprint 3 has NOT started.
 
-Start Sprint 2 — Versioned Event Contracts — from the concepts, beginning with:
+Then begin Sprint 3 — Realistic Deterministic Producer.
 
-data contracts → envelope vs payload → event time vs ingestion time → Pydantic basics
+Start with the concepts required by PROJECT_MASTER_GUIDE.md before implementation:
 
-Do not assume that any Pydantic experiment shown conversationally in the previous session was created or executed.
+producer acknowledgements at a practical level
+
+delivery callback/error handling
+
+Kafka keys
+
+deterministic simulation
+
+reproducibility with random seeds
+
+Then implement the smallest realistic deterministic producer required by Sprint 3.
+
+Do not jump ahead to reliable consumer processing, DLQ, Parquet, DuckDB, or later-sprint work before Sprint 3 is complete and verified.
