@@ -862,3 +862,329 @@ observe through on_revoke/on_assign that the remaining consumer receives the rel
 Then mark Sprint 4 COMPLETE AND VERIFIED in PROJECT_STATE.md.
 
 After that, begin Sprint 5 only according to PROJECT_MASTER_GUIDE.md and PROJECT_STATE.md, teaching the new offset/reliable-processing concepts before implementation and avoiding DLQ, Parquet, DuckDB, or other later-sprint scope until required.
+
+2026-08-24 — Sprint 4 Final Verification
+
+Session Goal
+
+Perform only the single strict Sprint 4 verification item that remained: stop one of two consumers in the same group and observe reassignment of its partition to the remaining consumer.
+
+Completed
+
+Ran consumer-a and consumer-b with the same group.id: sprint4-final-verification.
+
+Observed consumer-a initially own P0, P1, P2.
+
+After consumer-b joined, observed a rebalance:
+
+consumer-a -> P0, P1
+
+consumer-b -> P2
+
+Stopped consumer-b with Ctrl+C. consumer-b revoked P2 and closed gracefully.
+
+Observed the remaining consumer-a rebalance again:
+
+consumer-a revoked P0, P1
+
+consumer-a was reassigned P0, P1, P2
+
+This directly verified that when a consumer leaves the group, its released partition is reassigned to the remaining group member.
+
+Sprint Result
+
+Sprint 4 — Partitions, Keys, and Consumer Groups is COMPLETE and VERIFIED.
+
+No additional Sprint 4 verification is required.
+
+Next Session / Current Step
+
+Begin Sprint 5 — Manual Offsets and At-Least-Once Semantics.
+
+Start with the concepts of current consumer position, committed offset, auto commit, manual commit, commit timing, at-most-once, at-least-once, and replay after crash before changing the consumer code.
+
+Do not begin DLQ, Parquet, deduplication, Kafka transactions, DuckDB, or later-sprint work.
+
+2026-08-24 — Sprint 5
+
+Session Goal
+
+Complete Sprint 5 — Manual Offsets and At-Least-Once Semantics — through the real consumer implementation, understand commit timing and failure semantics, verify replay behavior, and avoid jumping ahead to DLQ, Parquet, deduplication, or later-sprint work.
+
+Completed
+
+Started Sprint 5 only after Sprint 4 was fully COMPLETE and VERIFIED.
+
+Reviewed the Sprint 5 scope and Definition of Done from PROJECT_MASTER_GUIDE.md before implementation.
+
+Learned and clarified the new reliability concepts before changing the consumer code:
+
+current consumer position
+
+committed offset
+
+automatic offset commits
+
+manual offset commits
+
+commit timing
+
+at-most-once processing
+
+at-least-once processing
+
+replay after crash
+
+why process-before-commit can create duplicates
+
+why commit-before-process can create message loss
+
+Clarified the distinction between the consumer's current in-memory position and the consumer group's committed Kafka checkpoint.
+
+Clarified that committing a consumed message stores the next offset to consume. For example, after successfully processing offset 42, the committed position becomes 43.
+
+Confirmed the intended Sprint 5 processing order:
+
+poll
+
+process
+
+commit
+
+Changed src/consumer/app.py to disable automatic commits:
+
+enable.auto.commit = False
+
+Added explicit manual commits after successful processing using:
+
+consumer.commit(message=message, asynchronous=False)
+
+Used synchronous commits intentionally for Sprint 5 so the relationship between processing, commit completion, crash timing, and replay remains explicit and easy to reason about. No throughput optimization was introduced prematurely.
+
+Refactored the existing message-decoding and logging logic into a small processing function:
+
+process_message(message, client_id)
+
+The processing function contains the existing key decoding, JSON parsing, and event logging behavior.
+
+Kept the reliable-processing flow visible and simple:
+
+poll
+
+process_message
+
+commit
+
+No class hierarchy, processor abstraction, framework, retry system, or other premature abstraction was introduced.
+
+Added deliberate failure injection at the three Sprint 5 positions required by the Master Guide:
+
+before processing
+
+after processing but before commit
+
+after commit
+
+Added CLI-controlled boolean flags using argparse action="store_true" rather than type=bool:
+
+--crash-before-processing
+
+--crash-after-processing
+
+--crash-after-commit
+
+The final conceptual consumer flow is:
+
+poll
+
+optional crash before processing
+
+process_message
+
+optional crash after processing / before commit
+
+manual commit
+
+optional crash after commit
+
+At-Least-Once Verification
+
+Used a dedicated consumer group for the Sprint 5 failure experiment:
+
+sprint5-at-least-once
+
+First ran the consumer without failure injection so the group established a real committed checkpoint.
+
+Observed a successfully processed record on:
+
+partition=2
+
+offset=16
+
+A later normal record was also processed at offset 17 before that consumer run was stopped.
+
+Then ran the same group with --crash-after-processing.
+
+Observed the consumer process and print:
+
+partition=2
+
+offset=18
+
+and then terminate deliberately with:
+
+RuntimeError: Crash after processing
+
+Because the crash occurred after process_message() and before consumer.commit(), the new offset had not been committed.
+
+Restarting the same consumer group without producing a new record demonstrated replay of the uncommitted record, providing the required evidence that processing before commit can cause the same Kafka record to be delivered again after a crash.
+
+This verified the core at-least-once behavior required by Sprint 5:
+
+processing may happen more than once
+
+an uncommitted record is replayable after restart
+
+possible duplicate processing is accepted in preference to silently losing the event
+
+Clarified that the project is not claiming exactly-once semantics.
+
+Also clarified that event_id values from separate deterministic producer runs can repeat because of the deterministic generator design. For the Kafka replay experiment, partition plus offset is therefore the strongest identity for proving that the same Kafka record was replayed.
+
+Avoided turning the Sprint 5 learning into repeated terminal experiments once the core replay behavior was understood and demonstrated.
+
+The additional before-processing and after-commit failure points remain available in the real consumer implementation for the required failure model, but no unnecessary sequence of repetitive manual experiments was performed after the semantics were understood.
+
+Testing and Verification
+
+Ran the project test suite initially with:
+
+python -m pytest -q
+
+This exposed the already-known repository import-path inconsistency from the Sprint 3 producer layout:
+
+tests import src.producer.generator
+
+src/producer/generator.py imports contracts.events as a package rooted at src
+
+The initial test collection therefore failed with:
+
+ModuleNotFoundError: No module named 'contracts'
+
+No import refactor was performed because this is an existing repository-layout issue and was not a Sprint 5 reliability bug or a sufficient reason for scope expansion.
+
+Ran the suite using the repository's compatible src-root invocation:
+
+PYTHONPATH=src python -m pytest -q
+
+All tests passed.
+
+Documentation Decision
+
+PROJECT_MASTER_GUIDE.md suggests documenting the failure experiment in something such as docs/failure-semantics.md.
+
+A separate failure-semantics document was intentionally not created because it would duplicate information already understood and recorded in the project progress documents.
+
+The project documentation policy for the current development stage remains:
+
+DAILY_REPORT.md records what was done, learned, verified, and decided during the work.
+
+PROJECT_STATE.md records the official sprint status, evidence, current repository state, and next required work.
+
+Separate documentation files should be created only when they provide an actual ongoing project or portfolio benefit rather than documenting every learned concept mechanically.
+
+This keeps documentation useful and avoids documentation sprawl.
+
+Learning Workflow Adjustments
+
+Do not turn a concept that is already understood into a long series of terminal copy/paste experiments.
+
+Use the minimum real experiment required to establish the new behavior and satisfy the Definition of Done.
+
+Prefer evolving the real project code over disposable experiments when the real implementation can demonstrate the concept safely.
+
+Preserve learner-written core Python logic while providing incidental configuration or mechanical syntax directly when appropriate.
+
+Do not introduce abstractions merely because the code could be made more generic. Keep the implementation aligned with the current sprint's learning objective.
+
+Do not create a separate documentation file for every concept. Record implementation progress and sprint evidence in DAILY_REPORT.md and PROJECT_STATE.md unless a dedicated document has clear future value.
+
+Sprint Result
+
+Sprint 5 — Manual Offsets and At-Least-Once Semantics is COMPLETE and VERIFIED.
+
+The Sprint 5 Definition of Done is satisfied in practice:
+
+the student can explain why commit timing matters
+
+the student understands the difference between at-most-once and at-least-once processing
+
+the student can explain why processing before commit can create duplicate processing
+
+the student can explain why committing before processing can create message loss
+
+automatic commits are disabled
+
+manual commits occur only after successful processing
+
+failure injection exists before processing, after processing/before commit, and after commit
+
+replay after a crash before commit was demonstrated with the real Kafka consumer
+
+no exactly-once claim exists
+
+deduplication was not implemented prematurely
+
+Parquet, Kafka transactions, and later-sprint components were not introduced
+
+the project test suite passes with the repository-compatible PYTHONPATH=src invocation
+
+Current Repository Notes
+
+Sprint 5 modified:
+
+src/consumer/app.py
+
+The consumer now includes:
+
+manual offset commits
+
+process_message()
+
+--crash-before-processing
+
+--crash-after-processing
+
+--crash-after-commit
+
+The existing producer/package import-path inconsistency remains intentionally unchanged. The compatible producer/test invocation continues to use src as the package root where required, for example:
+
+PYTHONPATH=src python -m producer.app
+
+PYTHONPATH=src python -m pytest -q
+
+No import/package refactor should be performed solely for cleanup unless a later sprint exposes a genuine blocking problem or red flag.
+
+Next Session
+
+Begin Sprint 6 — Validation Failures and DLQ.
+
+Before implementation, read the exact Sprint 6 scope and Definition of Done from PROJECT_MASTER_GUIDE.md and inspect the actual updated repository.
+
+Start with the new concepts before code:
+
+poison messages
+
+DLQ pattern
+
+recoverable vs non-recoverable failures
+
+why malformed or invalid event data must not crash the consumer forever
+
+why DLQ is not a generic exception bucket
+
+preserving source Kafka metadata for debugging
+
+Do not jump ahead to Parquet, DuckDB, deduplication, schema evolution, retries, or later-sprint infrastructure.
+
+Before creating the DLQ topic, resolve the existing documentation naming inconsistency between the earlier frozen project name orders.events.dlq.v1 and the Sprint 6 Master Guide text order-events-dlq-v1. Do not create two DLQ topics and do not silently choose a new naming convention without reconciling the project documents first.
