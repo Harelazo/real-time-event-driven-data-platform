@@ -1,6 +1,6 @@
 PROJECT STATE
 
-Last updated: 2026-08-22
+Last updated: 2026-08-24
 
 Current Status
 
@@ -14,11 +14,11 @@ Sprint 2 — Versioned Event Contracts: COMPLETE and VERIFIED.
 
 Sprint 3 — Realistic Deterministic Producer: COMPLETE and VERIFIED.
 
-Next sprint: Sprint 4 — Partitions, Keys, and Consumer Groups.
+Sprint 4 — Partitions, Keys, and Consumer Groups: IMPLEMENTATION COMPLETE; strict final verification pending one minimal reassignment observation.
 
-Sprint 4 has NOT started yet.
+Current step: finish the single remaining Sprint 4 verification item, then mark Sprint 4 COMPLETE and VERIFIED.
 
-Do not proceed beyond Sprint 4 until its Definition of Done is verified.
+Do not proceed to Sprint 5 until Sprint 4 is fully verified.
 
 What Sprint 0 Completed
 
@@ -740,7 +740,169 @@ tests/test_producer_generator.py
 
 The next conversation must inspect the actual updated repository/ZIP rather than assuming these files exist solely from this state document.
 
-Sprint 4 has not started.
+Sprint 4 Objective
+
+Make Kafka partitioning, per-partition ordering, consumer-group ownership, and rebalancing visible in the real project rather than treating Kafka as a black-box queue.
+
+What Sprint 4 Completed
+
+Changed the existing main topic orders.events.v1 from 1 partition to 3 partitions.
+
+Verified topic metadata after the change:
+
+Partition count: 3
+
+Replication factor: 1
+
+Partitions 0, 1, and 2 active on the local broker
+
+Observed that increasing the partition count did not redistribute historical records. Partition 0 retained its existing historical offsets, while new Partitions 1 and 2 began at offset 0.
+
+Produced deterministic events after the partition-count increase and observed key-to-partition behavior directly.
+
+Verified repeated order_id keys remained on the same partition, including observed examples:
+
+order-000001 -> Partition 2
+
+order-000002 -> Partition 0
+
+order-000005 -> Partition 1
+
+Verified lifecycle ordering through increasing offsets inside each partition.
+
+Confirmed the precise ordering model used by the project:
+
+Kafka ordering is guaranteed within a partition, not globally across a multi-partition topic.
+
+Using order_id as the Kafka record key keeps one order lifecycle on one partition under the current partitioning setup, preserving per-order ordering while allowing different orders to be processed in parallel across partitions.
+
+Implemented the Sprint 4 consumer application in:
+
+src/consumer/app.py
+
+The consumer uses the real confluent-kafka Consumer API and includes:
+
+Consumer configuration
+
+subscribe()
+
+poll()
+
+message topic/partition/offset/key/value inspection
+
+JSON event identity logging
+
+consumer.close() in finally
+
+on_assign callback
+
+on_revoke callback
+
+CLI-configurable client.id through --client-id
+
+CLI-configurable group.id through --group-id
+
+The consumer logs:
+
+client/consumer identity
+
+topic
+
+partition
+
+offset
+
+key
+
+event_id
+
+event_type
+
+order_id
+
+Clarified and demonstrated the distinction:
+
+client.id identifies a specific consumer process.
+
+group.id determines which consumers cooperate and divide partition ownership.
+
+The first Sprint 4 consumer run exposed incompatible historical plain-text records from Sprint 1 CLI experiments. The consumer successfully received all three partitions, then JSON parsing failed on legacy non-JSON values.
+
+No premature malformed-message, retry, DLQ, or reliable-processing mechanism was added because those belong to later sprints.
+
+For the Sprint 4 observational consumer, a fresh configurable group with auto.offset.reset=latest was used so the new group starts from new records rather than replaying incompatible Sprint 1 experiment history when it has no committed offsets.
+
+Consumer Group and Rebalance Evidence
+
+Verified one active consumer in the group received all three partitions:
+
+consumer-a -> P0, P1, P2
+
+Started consumer-b with a different client.id but the same group.id.
+
+Observed a real rebalance through the Python callbacks.
+
+Before consumer-b joined:
+
+consumer-a -> P0, P1, P2
+
+After consumer-b joined:
+
+consumer-a revoked P0, P1, P2
+
+consumer-a was reassigned P0, P1
+
+consumer-b was assigned P2
+
+This verified that consumers in the same group divide partition ownership instead of both processing every partition.
+
+Verified new records were consumed according to the current partition ownership after the two-consumer assignment was established.
+
+Understood the relationship between partitions and consumer parallelism:
+
+with 3 partitions, at most 3 consumers in the same group can own active partitions at the same time
+
+if the group contains more consumers than partitions, additional consumers remain idle until partition ownership becomes available
+
+a partition is assigned to at most one consumer within the same consumer group at a time
+
+Sprint 4 Definition of Done Status
+
+IMPLEMENTATION COMPLETE.
+
+The core learning objectives and Definition of Done knowledge points have been demonstrated and are understood:
+
+why two consumers in the same group do not both process every partition
+
+what happens when there are more consumers than partitions
+
+the exact scope of Kafka ordering
+
+why order_id as the record key preserves per-order ordering while allowing parallelism across different orders
+
+key -> partition consistency was demonstrated directly
+
+partition ownership and joining-member rebalance were demonstrated directly
+
+One explicit PROJECT_MASTER_GUIDE verification action remains before marking Sprint 4 COMPLETE and VERIFIED:
+
+Run two consumers in the same group, stop one consumer with Ctrl+C, and observe through the project callbacks that the remaining consumer receives the released partition(s).
+
+The opposite membership-change direction was already demonstrated when consumer-b joined and triggered a real rebalance. Do not repeat the completed Sprint 4 verification work; perform only this remaining minimal observation for strict checklist compliance.
+
+Sprint 4 Repository Notes
+
+Sprint 4 added:
+
+src/consumer/app.py
+
+The main topic orders.events.v1 now has 3 partitions.
+
+An existing Sprint 3 import-path inconsistency was exposed when invoking the producer as python -m src.producer.app. The current producer imports producer.generator and contracts.events as packages rooted at src, so the compatible invocation for the existing repository layout is:
+
+PYTHONPATH=src python -m producer.app
+
+No Sprint 3 refactor was performed because its producer logic is already COMPLETE and VERIFIED and package-layout cleanup was outside Sprint 4 scope.
 
 Intentionally Not Building Yet
 
@@ -790,38 +952,22 @@ Read DAILY_REPORT.md.
 
 Inspect the actual updated repository and files.
 
-Confirm Sprint 0, Sprint 1, Sprint 2, and Sprint 3 evidence exists in the repository.
+Do not repeat Sprint 0–3 verification.
 
-Confirm Sprint 3 is COMPLETE and VERIFIED.
+Confirm the Sprint 4 implementation exists, especially src/consumer/app.py and the three-partition topic state documented here.
 
-Confirm Sprint 4 has NOT started.
+Do not rebuild the Sprint 4 consumer or repeat key/partition and join-rebalance demonstrations.
 
-Then begin Sprint 4 — Partitions, Keys, and Consumer Groups.
+Perform only the single remaining strict Sprint 4 verification item:
 
-Before implementation, teach only the genuinely new Sprint 4 concepts required by PROJECT_MASTER_GUIDE.md:
+run two consumers in the same group
 
-ordering within a partition
+stop one consumer with Ctrl+C
 
-partition-key distribution
+observe through on_revoke/on_assign that the remaining consumer receives the released partition(s)
 
-consumer groups and partition assignment
+Then mark Sprint 4 COMPLETE and VERIFIED.
 
-rebalancing
+Only after that begin Sprint 5 according to PROJECT_MASTER_GUIDE.md, teaching the genuinely new offset and reliable-processing concepts before implementation.
 
-relationship between partition count and consumer parallelism
-
-Then implement Sprint 4 gradually:
-
-change the main topic to three partitions
-
-build the basic consumer that logs topic, partition, offset, key, and event identity
-
-run one consumer instance
-
-run two consumer instances in the same group
-
-demonstrate that one order_id stays on the same partition
-
-verify distribution across partitions and reassignment after one consumer stops
-
-Do not jump ahead to the final offset commit strategy, DLQ, Parquet, DuckDB, or later-sprint work before Sprint 4 is complete and verified.
+Do not jump ahead to DLQ, Parquet, DuckDB, or later-sprint infrastructure.
