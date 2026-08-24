@@ -1,6 +1,6 @@
 PROJECT STATE
 
-Last updated: 2026-08-24
+Last updated: 2026-08-25
 
 Current Status
 
@@ -18,9 +18,11 @@ Sprint 4 — Partitions, Keys, and Consumer Groups: COMPLETE and VERIFIED.
 
 Sprint 5 — Manual Offsets and At-Least-Once Semantics: COMPLETE and VERIFIED.
 
-Current step: begin Sprint 6 — Validation Failures and DLQ.
+Sprint 6 — Validation Failures and DLQ: COMPLETE and VERIFIED.
 
-Sprint 0 through Sprint 5 are fully verified. Do not repeat completed-sprint verification unless repository inspection reveals a real regression, missing implementation, or a Definition of Done item that was not actually demonstrated.
+Current step: begin Sprint 7 — Micro-Batched Parquet Sink.
+
+Sprint 0 through Sprint 6 are fully verified. Do not repeat completed-sprint verification unless repository inspection reveals a real regression, missing implementation, or a Definition of Done item that was not actually demonstrated.
 
 What Sprint 0 Completed
 
@@ -1134,35 +1136,524 @@ Sprint 6 Objective
 
 Ensure poison messages neither crash the consumer forever nor disappear silently.
 
-Sprint 6 must begin with the concepts before implementation:
+Sprint 6 Status
+
+COMPLETE and VERIFIED.
+
+What Sprint 6 Completed
+
+Resolved the pre-existing DLQ naming inconsistency before creating any topic.
+
+Earlier frozen project decision in this state:
+
+orders.events.dlq.v1
+
+Alternate name appearing in the Sprint 6 text of PROJECT_MASTER_GUIDE.md:
+
+order-events-dlq-v1
+
+The project preserved the earlier frozen dotted naming convention already used by the main topic:
+
+orders.events.v1
+
+Canonical DLQ topic for the current design:
+
+orders.events.dlq.v1
+
+Only one DLQ topic was created. No second naming convention was introduced.
+
+Learned and clarified the Sprint 6 reliability concepts before implementation:
 
 DLQ pattern
 
 poison messages
 
-recoverable vs non-recoverable errors
+validation failures
+
+recoverable vs non-recoverable failures
 
 preserving source Kafka metadata
 
-why DLQ is not a generic exception bucket
+why invalid data and infrastructure failures are different categories
 
-Invalid contract data and unsupported schema versions should eventually be published to one DLQ topic with enough source metadata for debugging, and the source offset should be committed only after DLQ publication is confirmed successful.
+why a DLQ must not become a generic exception bucket
 
-Before creating the DLQ topic, resolve the current documentation naming inconsistency:
+why source offsets can be committed only after the poison record is safely published to the DLQ
 
-Earlier frozen project name in this state: orders.events.dlq.v1
+Clarified the poison-message failure mode:
 
-Sprint 6 text in PROJECT_MASTER_GUIDE.md: order-events-dlq-v1
+Kafka can successfully deliver a record whose payload can never satisfy the application contract.
 
-Do not create two DLQ topics. Do not silently introduce a second naming convention. Reconcile the existing project decision first, then use one name consistently.
+Retrying the same malformed or permanently invalid record does not make it valid.
+
+Without a safe poison-message path, such a record can repeatedly fail and block later valid records on the same partition.
+
+Sprint 6 Implementation
+
+Modified the real consumer in:
+
+src/consumer/app.py
+
+Connected the Sprint 2 Pydantic event contract layer to the real consumer.
+
+The consumer now validates incoming Kafka values through:
+
+event_adapter.validate_json(message.value())
+
+rather than relying only on json.loads().
+
+This means the consumer now checks both:
+
+valid JSON syntax
+
+and
+
+valid event contract semantics
+
+The returned value is the correct Pydantic event model selected by the existing event_type discriminated union.
+
+Updated event field access from dictionary indexing to Pydantic model attributes for:
+
+event_id
+
+event_type
+
+order_id
+
+Added explicit Pydantic ValidationError handling for poison data.
+
+The DLQ path intentionally catches only ValidationError rather than using a generic:
+
+except Exception
+
+This preserves the distinction between permanently invalid event data and unrelated application/infrastructure failures.
+
+Added the canonical DLQ topic constant:
+
+orders.events.dlq.v1
+
+Added a confluent-kafka Producer inside the consumer application so invalid source records can be published to the DLQ.
+
+Implemented:
+
+build_dlq_record(message, error)
+
+The DLQ record preserves:
+
+original_payload
+
+validation_error
+
+source_topic
+
+source_partition
+
+source_offset
+
+failed_at
+
+The original payload is decoded using UTF-8 with errors="replace" so malformed payloads remain inspectable instead of causing a second decoding failure while creating the DLQ record.
+
+The failure timestamp is stored as an ISO 8601 UTC timestamp.
+
+Implemented:
+
+publish_to_dlq(producer, dlq_record)
+
+The DLQ record is serialized to JSON and published to:
+
+orders.events.dlq.v1
+
+Added a confluent-kafka delivery callback so DLQ publication is not treated as successful merely because produce() accepted the record into the local producer queue.
+
+Used producer.flush() to wait for outstanding delivery work.
+
+The helper raises RuntimeError when:
+
+DLQ publication does not complete
+
+Kafka reports a delivery error
+
+delivery is not confirmed
+
+The invalid-record flow is now:
+
+poll
+
+process_message
+
+ValidationError
+
+build_dlq_record
+
+publish_to_dlq
+
+wait for confirmed DLQ delivery
+
+commit the original source message synchronously
+
+continue to the next Kafka record
+
+The normal valid-record flow remains:
+
+poll
+
+process_message
+
+optional Sprint 5 crash-after-processing injection
+
+manual synchronous source commit
+
+optional Sprint 5 crash-after-commit injection
+
+The critical reliability ordering is:
+
+validation fails
+
+DLQ publication attempted
+
+DLQ delivery confirmed
+
+source offset committed
+
+If DLQ publication fails, the exception occurs before consumer.commit(), so the original source offset is not committed.
+
+This preserves the Sprint 5 at-least-once safety principle and prevents a poison record from disappearing when the quarantine path itself has an infrastructure failure.
+
+No generic retry framework was added.
+
+No automatic DLQ replay service was added.
+
+No DLQ UI was added.
+
+No Parquet, DuckDB, deduplication, schema evolution, Kafka transactions, or later-sprint infrastructure was introduced.
+
+Sprint 6 Verification Evidence
+
+Created exactly one DLQ topic:
+
+orders.events.dlq.v1
+
+Local topic configuration used for Sprint 6:
+
+Partition count: 1
+
+Replication factor: 1
+
+Used the dedicated verification consumer group:
+
+sprint6-verification
+
+Consumer client id:
+
+sprint6-consumer
+
+The verification consumer was assigned all three source partitions:
+
+orders.events.v1[0]
+
+orders.events.v1[1]
+
+orders.events.v1[2]
+
+Performed one focused Definition-of-Done verification sequence containing exactly three invalid records followed by one valid record.
+
+All four records used the same Kafka key:
+
+order-sprint6
+
+This intentionally kept the verification sequence on the same partition so the experiment directly proved that poison data did not permanently block a valid record behind it.
+
+Observed:
+
+partition=0 offset=2367
+
+malformed JSON
+
+Result:
+
+published to DLQ
+
+DLQ delivery confirmed
+
+source record committed
+
+Observed:
+
+partition=0 offset=2368
+
+valid JSON with missing required payload.customer_id
+
+Result:
+
+published to DLQ
+
+DLQ delivery confirmed
+
+source record committed
+
+Observed:
+
+partition=0 offset=2369
+
+unsupported schema_version=2
+
+Result:
+
+published to DLQ
+
+DLQ delivery confirmed
+
+source record committed
+
+Observed immediately after the three poison records:
+
+partition=0 offset=2370
+
+valid order_created event
+
+event_id=33333333-3333-3333-3333-333333333333
+
+order_id=order-sprint6
+
+Result:
+
+processed normally by the main consumer
+
+The real consumer output showed:
+
+DLQ record published and source committed: partition=0 offset=2367
+
+DLQ record published and source committed: partition=0 offset=2368
+
+DLQ record published and source committed: partition=0 offset=2369
+
+consumer=sprint6-consumer topic=orders.events.v1 partition=0 offset=2370 key=order-sprint6 event_id=33333333-3333-3333-3333-333333333333 event_type=order_created order_id=order-sprint6
+
+Consumed exactly three records from orders.events.dlq.v1 and confirmed that each record preserved the required debugging metadata.
+
+DLQ record for source offset 2367 contained the malformed original payload and a Pydantic json_invalid error.
+
+DLQ record for source offset 2368 contained the original JSON and a missing-field error for:
+
+order_created.payload.customer_id
+
+DLQ record for source offset 2369 contained the original JSON and a literal validation error showing that schema_version must be 1 and the supplied value was 2.
+
+Each DLQ record contained:
+
+original_payload
+
+validation_error
+
+source_topic=orders.events.v1
+
+source_partition=0
+
+source_offset
+
+failed_at
+
+The verification therefore demonstrated this real same-partition sequence:
+
+malformed JSON
+→ DLQ
+
+missing required field
+→ DLQ
+
+unsupported schema version
+→ DLQ
+
+following valid event
+→ processed normally
+
+This proved that invalid events are traceable, poison records do not create an infinite processing loop, and valid records behind poison data continue to flow.
+
+Sprint 6 Testing and Verification
+
+A plain test invocation:
+
+python -m pytest -q
+
+reproduced the already-known package/import-path inconsistency:
+
+ModuleNotFoundError: No module named 'contracts'
+
+This was not introduced by Sprint 6 and did not indicate a new consumer/DLQ regression.
+
+No import/package refactor was performed because the project already has a documented repository-compatible invocation and there is still no blocking red flag that justifies scope expansion.
+
+The full existing test suite was run with:
+
+PYTHONPATH=src python -m pytest -q
+
+Result:
+
+16 passed in 0.04s
+
+A repeated run also passed:
+
+16 passed in 0.03s
+
+No additional Sprint 4 or Sprint 5 verification was repeated.
+
+No extra terminal experiment matrix was performed after the Sprint 6 Definition of Done was demonstrated.
+
+Sprint 6 Definition of Done Status
+
+COMPLETE and VERIFIED.
+
+Invalid contract events are traceable in orders.events.dlq.v1.
+
+Malformed JSON is quarantined instead of creating a permanent processing loop.
+
+Missing required contract fields are quarantined.
+
+Unsupported schema versions are quarantined.
+
+DLQ records preserve enough original source data and Kafka metadata to debug the failure.
+
+The source offset is committed only after confirmed DLQ publication.
+
+A DLQ publication failure occurs before the source commit and therefore cannot silently discard the source record.
+
+Only Pydantic ValidationError is routed through the poison-data DLQ path; the implementation does not use a generic except Exception bucket for invalid-data handling.
+
+Three poison records on the same partition did not prevent the valid record immediately behind them from being processed.
+
+No generic retry framework, replay service, Parquet sink, DuckDB layer, deduplication, or other later-sprint work was introduced.
+
+The existing project test suite passes with the repository-compatible PYTHONPATH=src invocation.
+
+Do not repeat Sprint 6 poison-message/DLQ verification in the next conversation unless repository inspection reveals a real regression, missing implementation, or an unproven Definition of Done requirement.
+
+Sprint 6 Repository Notes
+
+Sprint 6 modified:
+
+src/consumer/app.py
+
+The consumer now includes:
+
+Pydantic contract validation through event_adapter.validate_json()
+
+ValidationError classification for poison data
+
+DLQ topic constant orders.events.dlq.v1
+
+DLQ Producer
+
+build_dlq_record()
+
+publish_to_dlq()
+
+delivery confirmation before source commit
+
+manual source commit after successful normal processing
+
+manual source commit after confirmed DLQ publication for invalid contract data
+
+The existing package/import-path inconsistency remains intentionally unchanged.
+
+Repository-compatible commands continue to use src as the package root where required, including:
+
+PYTHONPATH=src python -m producer.app
+
+PYTHONPATH=src python -m pytest -q
+
+Do not perform an import/package refactor solely for cleanup unless a later sprint exposes a genuine blocking problem or red flag.
+
+Sprint 7 Objective
+
+Replace temporary processing with durable analytical storage while learning micro-batching, Parquet, file publishing, and commit boundaries.
+
+Sprint 7 must begin with the concepts before implementation:
+
+Parquet
+
+columnar storage
+
+micro-batching
+
+small-files problem
+
+atomic local file publishing
+
+relationship between durable output and Kafka offset commits
+
+Planned Sprint 7 implementation scope from PROJECT_MASTER_GUIDE.md:
+
+buffer records in micro-batches
+
+flush based on a clear policy
+
+normalize events to a stable Parquet sink schema
+
+add Kafka/ingestion metadata columns
+
+write to data/temp
+
+close the successful file
+
+rename atomically into the final partition directory
+
+partition initially by event_date
+
+commit relevant Kafka offsets only after the batch is durably published
+
+When committing offsets, remember Kafka's committed position is conceptually the next offset to consume, not simply the last processed number.
+
+Sprint 7 required testing / verification:
+
+injected file write failure → no source commit
+
+successful flush → readable Parquet
+
+temp/incomplete files are ignored by analytics
+
+tens of thousands of events do not create one file per event
+
+file names are collision-safe
+
+Sprint 7 Definition of Done target:
+
+Producer
+→ Kafka
+→ Consumer
+→ Parquet
+
+And:
+
+tested write failure does not silently lose data
+
+layout is simple
+
+layout is explainable
+
+batch boundaries are understood
+
+Sprint 7 Do NOT Build Yet
+
+object storage
+
+Iceberg
+
+full compaction service
+
+benchmark-driven optimization that has not been measured
+
+Sprint 7 Red Flag Checkpoint
+
+If a small demo generates hundreds or thousands of tiny Parquet files, stop and revisit batching/partitioning before continuing.
 
 Intentionally Not Building Yet
 
 Do not begin these until their planned sprints:
 
-Parquet storage pipeline
-
 DuckDB analytical layer
+
+deduplication / replay handling beyond the already-proven at-least-once behavior
 
 full schema evolution beyond the version-1 contract boundary established in Sprint 2
 
@@ -1174,19 +1665,24 @@ Schema Registry and a complex compatibility framework remain intentionally out o
 
 Learning Workflow Reminder
 
-For genuinely new Python libraries/APIs, use a worked-example-first approach when it adds learning value:
+For genuinely new Python concepts or APIs, use this order:
 
-complete minimal runnable example
-→ explain how the pieces connect
-→ explain important syntax and concepts
-→ learner implements the meaningful core logic
-→ run/verify
+explain the concept and why the project needs it
+→ explain the mental model and important behavior
+→ provide the complete code for that implementation step in one piece
+→ explain how the code works
+→ learner implements / adapts the meaningful core logic
+→ run only the verification required by the Definition of Done
 
-Do not create disposable experiments or repetitive typing exercises when the concept is already understood and the same learning can happen safely in production project code.
+Do not construct a new function incrementally across several messages before the learner understands the whole concept.
+
+Do not create disposable experiments or repetitive typing exercises when the concept can be learned safely through the real project code.
 
 For repetitive implementation after the concept is understood, provide the mechanical code directly rather than turning it into low-value busywork.
 
-For incidental non-Python syntax such as YAML, Docker Compose, infrastructure configuration, or shell plumbing, provide ready-to-paste code/configuration and explain what the relevant parts do and why. Do not require the learner to reconstruct or memorize peripheral syntax.
+For incidental non-Python syntax such as YAML, Docker Compose, infrastructure configuration, or shell plumbing, provide ready-to-paste code/configuration and explain only the relevant parts.
+
+Use only the minimum real terminal experiments required to prove the current sprint Definition of Done. Do not expand a successful proof into a large repetitive experiment matrix.
 
 First Step for the Next Conversation
 
@@ -1196,22 +1692,30 @@ Read LEARNING_PROFILE.md completely.
 
 Read this PROJECT_STATE.md completely.
 
-Read DAILY_REPORT.md.
+Read DAILY_REPORT.md completely.
 
 Inspect the actual updated repository and files.
 
-Do not repeat Sprint 0–5 verification.
+Confirm Sprint 0 through Sprint 6 are COMPLETE and VERIFIED from the state and repository evidence.
 
-Begin Sprint 6 — Validation Failures and DLQ.
+Do not repeat Sprint 0–6 verification unless repository inspection reveals a real regression, missing implementation, or unproven Definition of Done item.
 
-Before implementation, resolve the DLQ topic naming inconsistency between orders.events.dlq.v1 and order-events-dlq-v1 from the project documents. Use one topic name only.
+Begin Sprint 7 — Micro-Batched Parquet Sink.
 
-Teach the new poison-message, DLQ, error-classification, and source-metadata concepts before implementation.
+Before implementation, teach the Sprint 7 concepts first:
 
-Then evolve the real src/consumer/app.py incrementally according to the Sprint 6 scope and Definition of Done.
+Parquet
 
-Invalid contract data / unsupported schema versions should be traceable, should not cause an infinite poison-message loop, and valid records after bad data must continue to flow.
+columnar storage
 
-Do not treat every exception as DLQ-worthy. Infrastructure failures and invalid event data are different categories.
+micro-batching
 
-Do not jump ahead to generic retries, automatic DLQ replay, Parquet, DuckDB, deduplication, schema evolution, or later-sprint infrastructure.
+small-files problem
+
+atomic local file publishing
+
+durable file publishing before Kafka source commit
+
+Then inspect the current consumer and design the smallest real Sprint 7 change that evolves the existing process/commit flow into a micro-batched Parquet sink without premature abstractions.
+
+Do not jump ahead to object storage, Iceberg, a compaction service, DuckDB analytics, deduplication, schema evolution, or benchmark-driven optimization.
