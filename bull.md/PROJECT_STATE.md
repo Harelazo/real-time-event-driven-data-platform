@@ -20,9 +20,11 @@ Sprint 5 — Manual Offsets and At-Least-Once Semantics: COMPLETE and VERIFIED.
 
 Sprint 6 — Validation Failures and DLQ: COMPLETE and VERIFIED.
 
-Current step: begin Sprint 7 — Micro-Batched Parquet Sink.
+Sprint 7 — Micro-Batched Parquet Sink: COMPLETE and VERIFIED.
 
-Sprint 0 through Sprint 6 are fully verified. Do not repeat completed-sprint verification unless repository inspection reveals a real regression, missing implementation, or a Definition of Done item that was not actually demonstrated.
+Current step: begin Sprint 8 — Replay, Duplicate Delivery, and Deduplication.
+
+Sprint 0 through Sprint 7 are fully verified. Do not repeat completed-sprint verification unless repository inspection reveals a real regression, missing implementation, or a Definition of Done item that was not actually demonstrated.
 
 What Sprint 0 Completed
 
@@ -1564,96 +1566,591 @@ PYTHONPATH=src python -m pytest -q
 
 Do not perform an import/package refactor solely for cleanup unless a later sprint exposes a genuine blocking problem or red flag.
 
+Sprint 7 — Micro-Batched Parquet Sink
+
+Status
+
+COMPLETE and VERIFIED.
+
 Sprint 7 Objective
 
 Replace temporary processing with durable analytical storage while learning micro-batching, Parquet, file publishing, and commit boundaries.
 
-Sprint 7 must begin with the concepts before implementation:
+What Sprint 7 Learned
 
-Parquet
+Parquet as a durable analytical file format.
 
-columnar storage
+Columnar storage and why it is appropriate for analytical workloads.
 
-micro-batching
+Micro-batching and why one-file-per-event creates a small-files problem.
 
-small-files problem
+Stable analytical schemas across heterogeneous event types.
 
-atomic local file publishing
+The difference between Kafka partitions and Parquet/data partitions.
 
-relationship between durable output and Kafka offset commits
+Atomic local file publishing through temporary files and rename.
 
-Planned Sprint 7 implementation scope from PROJECT_MASTER_GUIDE.md:
+The relationship between durable output and Kafka offset commits.
 
-buffer records in micro-batches
+The rule that Kafka committed positions represent the next offset to consume.
 
-flush based on a clear policy
+Why buffered data is not yet safely processed:
 
-normalize events to a stable Parquet sink schema
+BUFFERED != DURABLY PUBLISHED
 
-add Kafka/ingestion metadata columns
+And therefore:
 
-write to data/temp
+Kafka offsets must not advance until the corresponding batch has been durably published.
 
-close the successful file
+Sprint 7 Implementation
 
-rename atomically into the final partition directory
+Added:
 
-partition initially by event_date
+src/storage/parquet_sink.py
 
-commit relevant Kafka offsets only after the batch is durably published
+Implemented a stable Parquet sink schema with PyArrow.
 
-When committing offsets, remember Kafka's committed position is conceptually the next offset to consume, not simply the last processed number.
+The analytical schema includes the shared event envelope fields:
 
-Sprint 7 required testing / verification:
+event_id
 
-injected file write failure → no source commit
+event_type
 
-successful flush → readable Parquet
+schema_version
 
-temp/incomplete files are ignored by analytics
+occurred_at
 
-tens of thousands of events do not create one file per event
+order_id
+
+It also includes the event-specific payload fields used by the current contracts:
+
+customer_id
+
+amount
+
+currency
+
+item_count
+
+payment_method
+
+transaction_id
+
+reason
+
+carrier
+
+tracking_id
+
+It also adds ingestion / Kafka metadata:
+
+kafka_topic
+
+kafka_partition
+
+kafka_offset
+
+ingested_at
+
+event_date
+
+The sink schema is explicit rather than inferred independently per batch so all Parquet files use a stable type layout.
+
+Monetary amount remains Decimal-based and is written as an Arrow decimal type rather than being converted to float.
+
+event_date is derived from occurred_at rather than ingestion wall-clock time.
+
+Implemented event normalization so all validated Pydantic event variants become rows with the same analytical column set.
+
+Implemented conversion from normalized Python rows to a PyArrow Table.
+
+Implemented local durable publishing through:
+
+normalized rows
+-> PyArrow Table
+-> data/temp temporary file
+-> successful Parquet write
+-> atomic rename
+-> final published Parquet path
+
+The final initial storage layout is:
+
+data/bronze/order_events/event_date=YYYY-MM-DD/batch_<uuid>.parquet
+
+The initial dataset is partitioned only by event_date.
+
+No event_type, hour, customer, order, or Kafka-partition over-partitioning was introduced.
+
+UUID-based file names are used so publish names are collision-safe across flushes and process restarts.
+
+Temporary and incomplete work is kept under:
+
+data/temp/
+
+Published analytics data is kept separately under:
+
+data/bronze/order_events/
+
+This means incomplete temporary files are not part of the analytical dataset.
+
+Added:
+
+src/consumer/batch.py
+
+Implemented MicroBatch.
+
+The batch tracks:
+
+normalized rows waiting for durable storage
+
+and
+
+the next safe Kafka offset per (topic, partition)
+
+For example, if a durable batch contains partition 0 through offset 2377, the safe committed position is 2378.
+
+The micro-batch uses a clear flush policy based on:
+
+maximum records: 100
+
+maximum wait: 5 seconds
+
+This prevents one-file-per-event output while also preventing a low-traffic partial batch from remaining in memory indefinitely.
+
+Updated:
+
+src/consumer/app.py
+
+Valid-event flow now behaves as:
+
+poll
+-> Pydantic validation
+-> normalize event
+-> add to MicroBatch
+-> flush when policy triggers
+-> publish Parquet durably
+-> commit safe next offsets for every Kafka partition represented in the batch
+-> clear batch
+
+The consumer no longer commits every valid event immediately after temporary processing.
+
+Batch commits use explicit TopicPartition positions because a single micro-batch can contain records from multiple Kafka partitions.
+
+The batch commit positions are tracked independently per partition.
+
+Sprint 7 Commit / Failure Semantics
+
+The required success order is:
+
+write temporary Parquet
+-> complete successful write
+-> atomically publish final file
+-> commit Kafka offsets
+-> clear in-memory batch
+
+The implementation intentionally does not do:
+
+commit
+-> publish Parquet
+
+because that could silently lose data if the process failed after commit but before durable publication.
+
+The implementation also intentionally does not clear the batch before a successful source commit.
+
+If Parquet publishing fails:
+
+no Kafka source commit is performed
+
+the pending batch is not cleared
+
+therefore replay remains possible
+
+The project still intentionally provides:
+
+at-least-once semantics
+
+It does not claim:
+
+exactly-once semantics
+
+A failure after a Parquet file has been published but before the Kafka offset commit may cause the same logical events to be replayed and written again.
+
+That duplicate behavior is intentionally left visible for Sprint 8 rather than hidden by premature exactly-once machinery.
+
+Sprint 7 DLQ Interaction
+
+Sprint 7 introduced an important commit-boundary interaction with the existing Sprint 6 DLQ logic.
+
+A poison record must not be allowed to commit past earlier valid records from the same partition that are still only buffered in RAM.
+
+Therefore pending valid batch data must become durable before a later poison record can safely advance the partition source position through the existing DLQ path.
+
+The canonical DLQ topic remains:
+
+orders.events.dlq.v1
+
+No DLQ replay service or generic retry framework was introduced.
+
+Sprint 7 Tests
+
+Added:
+
+tests/test_parquet_sink.py
+
+The Sprint 7 tests verify:
+
+successful publish creates readable Parquet
+
+published Parquet uses the expected stable schema
+
+Kafka metadata is preserved in the analytical rows
 
 file names are collision-safe
 
-Sprint 7 Definition of Done target:
+next offsets are tracked independently per Kafka partition
+
+10,000 events with a 100-record batch size do not create one file per event
+
+temporary / incomplete files stay outside the published dataset
+
+injected Parquet write failure does not call Kafka commit
+
+injected Parquet write failure leaves the pending batch intact
+
+The full repository-compatible test command is:
+
+PYTHONPATH=src python -m pytest -q
+
+Verified result after Sprint 7:
+
+22 passed
+
+The known package/import-path issue remains unchanged:
+
+python -m pytest -q
+
+without PYTHONPATH=src may still fail with:
+
+ModuleNotFoundError: No module named 'contracts'
+
+This remains a known repository/package-layout issue and was not refactored because Sprint 7 did not expose a blocking reason to expand scope.
+
+Sprint 7 Integration Verification
+
+Performed one focused end-to-end verification rather than a large terminal experiment matrix.
+
+Before the verification, generated local sink output was cleared with:
+
+rm -rf data/bronze data/temp
+
+Started the consumer with:
+
+PYTHONPATH=src python -m consumer.app 
+--client-id sprint7-consumer 
+--group-id sprint7-verification
+
+The consumer was assigned all three partitions:
+
+orders.events.v1[0]
+
+orders.events.v1[1]
+
+orders.events.v1[2]
+
+The current consumer uses:
+
+auto.offset.reset=latest
+
+Therefore the consumer was started before the producer for the focused verification.
+
+Produced exactly 12 deterministic events with:
+
+PYTHONPATH=src python -m producer.app 
+--event-count 12 
+--seed 77 
+--generation-rate 0
+
+Producer output:
+
+Successfully delivered 12 events
+
+The consumer received all 12 records across the three Kafka partitions.
+
+Observed records included:
+
+partition 0 offsets 2371 through 2377
+
+partition 1 offsets 6 through 7
+
+partition 2 offsets 19 through 21
+
+After the time-based batch policy triggered, the consumer printed:
+
+Batch published and committed: records=12 files=1 positions=orders.events.v1[0]=2378, orders.events.v1[1]=8, orders.events.v1[2]=22
+
+This verified next-offset commit semantics directly:
+
+partition 0 last durable record offset 2377 -> committed position 2378
+
+partition 1 last durable record offset 7 -> committed position 8
+
+partition 2 last durable record offset 21 -> committed position 22
+
+Exactly one final Parquet file was created for the 12-event batch:
+
+data/bronze/order_events/event_date=2026-01-01/batch_4b051b80-a26a-46a1-972a-61f29f5dd2c5.parquet
+
+The event_date partition is 2026-01-01 because the deterministic producer uses that event-time date; it is intentionally not based on the wall-clock date of the verification session.
+
+The generated Parquet file was read back successfully with PyArrow.
+
+Observed:
+
+parquet_files=1
+
+rows=12
+
+total_rows=12
+
+Stored Kafka offsets were:
+
+6
+
+7
+
+2371
+
+2372
+
+2373
+
+2374
+
+2375
+
+2376
+
+2377
+
+19
+
+20
+
+21
+
+These offsets are not expected to form one global sequence because Kafka offsets are local to each partition.
+
+The focused experiment therefore proved the complete Sprint 7 path:
 
 Producer
-→ Kafka
-→ Consumer
-→ Parquet
+-> Kafka
+-> Consumer
+-> Pydantic validation
+-> normalization
+-> MicroBatch
+-> Parquet
+-> durable atomic publication
+-> partition-aware Kafka offset commit
 
-And:
+Sprint 7 Definition of Done Status
 
-tested write failure does not silently lose data
+COMPLETE and VERIFIED.
 
-layout is simple
+The required path works:
 
-layout is explainable
+Producer
+-> Kafka
+-> Consumer
+-> Parquet
 
-batch boundaries are understood
+Successful flush produces readable Parquet.
 
-Sprint 7 Do NOT Build Yet
+Injected file write failure does not commit source offsets.
 
-object storage
+Injected file write failure does not clear the pending batch.
 
-Iceberg
+Temporary / incomplete files are not treated as final analytical data.
 
-full compaction service
+The implementation does not use one Parquet file per event.
 
-benchmark-driven optimization that has not been measured
+The 10,000-event unit verification produced 100 Parquet files with a 100-record batch size rather than 10,000 files.
 
-Sprint 7 Red Flag Checkpoint
+File names are collision-safe.
 
-If a small demo generates hundreds or thousands of tiny Parquet files, stop and revisit batching/partitioning before continuing.
+The initial data layout is simple and explainable:
+
+data/bronze/order_events/event_date=YYYY-MM-DD/batch_<uuid>.parquet
+
+The relationship between batch durability and Kafka commit boundaries was learned, implemented, and verified.
+
+No silent data-loss behavior was observed in the tested sink-failure case.
+
+Sprint 7 Scope Discipline
+
+Did not add object storage or S3.
+
+Did not add Iceberg or Delta Lake.
+
+Did not add a compaction service.
+
+Did not add benchmark-driven optimization.
+
+Did not add Kafka transactions.
+
+Did not claim exactly-once processing.
+
+Did not add Redis or another deduplication store.
+
+Did not add Schema Registry.
+
+Did not add a DLQ replay service.
+
+Did not add Kubernetes or cloud services.
+
+Did not add general DuckDB analytics.
+
+Did not perform an import/package refactor solely for cleanup.
+
+Sprint 7 Repository Notes
+
+Sprint 7 added / modified the following core files:
+
+src/storage/parquet_sink.py
+
+src/consumer/batch.py
+
+src/consumer/app.py
+
+tests/test_parquet_sink.py
+
+The existing canonical main topic remains:
+
+orders.events.v1
+
+with three partitions.
+
+The canonical DLQ topic remains:
+
+orders.events.dlq.v1
+
+The project remains ZERO COST and local-first.
+
+Current Project Status
+
+Sprint 0 — Scope Freeze, Decisions, and Bootstrap: COMPLETE and VERIFIED.
+
+Sprint 1 — Kafka Fundamentals and Local Broker: COMPLETE and VERIFIED.
+
+Sprint 2 — Versioned Event Contracts: COMPLETE and VERIFIED.
+
+Sprint 3 — Realistic Deterministic Producer: COMPLETE and VERIFIED.
+
+Sprint 4 — Partitions, Keys, and Consumer Groups: COMPLETE and VERIFIED.
+
+Sprint 5 — Manual Offsets and At-Least-Once Semantics: COMPLETE and VERIFIED.
+
+Sprint 6 — Validation Failures and DLQ: COMPLETE and VERIFIED.
+
+Sprint 7 — Micro-Batched Parquet Sink: COMPLETE and VERIFIED.
+
+Current step: begin Sprint 8 — Replay, Duplicate Delivery, and Deduplication.
+
+Sprint 8 Objective
+
+Turn duplicates into a measured, intentional, explainable system behavior.
+
+Sprint 8 concepts that must be taught before implementation:
+
+logical event identity
+
+producer duplicate
+
+duplicate delivery
+
+replay
+
+raw / bronze fidelity
+
+curated semantics
+
+Sprint 8 Planned Implementation Scope from PROJECT_MASTER_GUIDE.md
+
+Producer dirty mode.
+
+Allow sending the same logical event_id more than once.
+
+Inject the failure scenario:
+
+after Parquet rename
+before offset commit
+
+This is expected to cause replay and potentially duplicate rows in bronze.
+
+Use DuckDB only as required by Sprint 8 to expose a curated deduplicated view based on:
+
+event_id
+
+Use Kafka metadata where useful to deterministically choose one occurrence.
+
+Because order_id is the Kafka key, replayed copies of the same event are expected to remain associated with the same Kafka partition in this design.
+
+Sprint 8 Metrics
+
+At minimum:
+
+raw_count
+
+unique_event_count
+
+duplicate_count
+
+Sprint 8 Required Testing / Verification
+
+Test separately:
+
+producer sends a duplicate logical event
+
+duplicate delivery caused by replay
+
+curated layer returns one logical event per event_id
+
+no-data-loss check for unique logical event IDs in the tested scenario
+
+Sprint 8 Definition of Done Target
+
+Bronze can contain duplicates intentionally.
+
+Curated data returns one logical event per event_id.
+
+Documentation explicitly says:
+
+at-least-once
+
+downstream deduplication
+
+Documentation must not say:
+
+exactly-once
+
+Sprint 8 Do NOT Build Yet
+
+Redis dedup store
+
+Kafka transactions
+
+distributed lock
+
+Do not add a new database solely to hide duplicate raw rows.
+
+Sprint 8 Red Flag Checkpoint
+
+If deduplication starts requiring an entirely new database solely to hide duplicate files, stop and ask whether curated deduplication is the better solution for this portfolio scope.
 
 Intentionally Not Building Yet
 
-Do not begin these until their planned sprints:
+Do not begin these until their planned sprints unless repository evidence creates a genuine red flag:
 
-DuckDB analytical layer
-
-deduplication / replay handling beyond the already-proven at-least-once behavior
+full Sprint 9 DuckDB analytical product beyond the limited curated deduplication required in Sprint 8
 
 full schema evolution beyond the version-1 contract boundary established in Sprint 2
 
@@ -1668,11 +2165,11 @@ Learning Workflow Reminder
 For genuinely new Python concepts or APIs, use this order:
 
 explain the concept and why the project needs it
-→ explain the mental model and important behavior
-→ provide the complete code for that implementation step in one piece
-→ explain how the code works
-→ learner implements / adapts the meaningful core logic
-→ run only the verification required by the Definition of Done
+-> explain the mental model and important behavior
+-> provide the complete code for that implementation step in one piece
+-> explain how the code works
+-> learner implements / adapts the meaningful core logic
+-> run only the verification required by the Definition of Done
 
 Do not construct a new function incrementally across several messages before the learner understands the whole concept.
 
@@ -1696,26 +2193,26 @@ Read DAILY_REPORT.md completely.
 
 Inspect the actual updated repository and files.
 
-Confirm Sprint 0 through Sprint 6 are COMPLETE and VERIFIED from the state and repository evidence.
+Confirm Sprint 0 through Sprint 7 are COMPLETE and VERIFIED from the state and repository evidence.
 
-Do not repeat Sprint 0–6 verification unless repository inspection reveals a real regression, missing implementation, or unproven Definition of Done item.
+Do not repeat Sprint 0–7 verification unless repository inspection reveals a real regression, missing implementation, or unproven Definition of Done item.
 
-Begin Sprint 7 — Micro-Batched Parquet Sink.
+Begin Sprint 8 — Replay, Duplicate Delivery, and Deduplication.
 
-Before implementation, teach the Sprint 7 concepts first:
+Before implementation, teach the Sprint 8 concepts first:
 
-Parquet
+logical event identity
 
-columnar storage
+producer duplicate
 
-micro-batching
+duplicate delivery
 
-small-files problem
+replay
 
-atomic local file publishing
+raw / bronze fidelity
 
-durable file publishing before Kafka source commit
+curated semantics
 
-Then inspect the current consumer and design the smallest real Sprint 7 change that evolves the existing process/commit flow into a micro-batched Parquet sink without premature abstractions.
+Then inspect the existing producer, Parquet sink, batch, and consumer failure hooks and design the smallest real Sprint 8 change needed to demonstrate intentional duplicate creation and curated deduplication.
 
-Do not jump ahead to object storage, Iceberg, a compaction service, DuckDB analytics, deduplication, schema evolution, or benchmark-driven optimization.
+Do not jump ahead to Redis, Kafka transactions, distributed locks, exactly-once claims, full Sprint 9 analytics, schema evolution, observability, CI, or portfolio polish.

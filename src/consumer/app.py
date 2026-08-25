@@ -1,16 +1,20 @@
-from confluent_kafka import Consumer, Producer
-from datetime import datetime, timezone
-
-from pydantic import ValidationError
-
-from contracts.events import event_adapter
-
 import argparse
 import json
+from datetime import datetime, timezone
+
+from confluent_kafka import Consumer, Producer, TopicPartition
+from pydantic import ValidationError
+
+from consumer.batch import MicroBatch
+from contracts.events import event_adapter
+from storage.parquet_sink import normalize_event, publish_rows
 
 
 TOPIC = "orders.events.v1"
 DLQ_TOPIC = "orders.events.dlq.v1"
+
+MAX_BATCH_RECORDS = 100
+MAX_BATCH_WAIT_SECONDS = 5.0
 
 
 def format_partitions(partitions):
@@ -47,6 +51,8 @@ def process_message(message, client_id: str):
         f"event_type={event.event_type} "
         f"order_id={event.order_id}"
     )
+
+    return event
 
 
 def build_dlq_record(message, error):
@@ -96,6 +102,50 @@ def publish_to_dlq(producer, dlq_record):
         raise RuntimeError("DLQ delivery was not confirmed")
 
 
+def flush_batch(
+    consumer: Consumer,
+    batch: MicroBatch,
+) -> bool:
+    if batch.is_empty():
+        return False
+
+    rows = batch.rows()
+    next_offsets = batch.next_offsets()
+
+    published_files = publish_rows(rows)
+
+    offsets_to_commit = [
+        TopicPartition(
+            topic,
+            partition,
+            next_offset,
+        )
+        for (topic, partition), next_offset
+        in sorted(next_offsets.items())
+    ]
+
+    consumer.commit(
+        offsets=offsets_to_commit,
+        asynchronous=False,
+    )
+
+    batch.clear()
+
+    committed_positions = ", ".join(
+        f"{offset.topic}[{offset.partition}]={offset.offset}"
+        for offset in offsets_to_commit
+    )
+
+    print(
+        f"Batch published and committed: "
+        f"records={len(rows)} "
+        f"files={len(published_files)} "
+        f"positions={committed_positions}"
+    )
+
+    return True
+
+
 def run_consumer(
     client_id: str,
     group_id: str,
@@ -115,10 +165,30 @@ def run_consumer(
         "bootstrap.servers": "localhost:9092",
     })
 
+    batch = MicroBatch(
+        max_records=MAX_BATCH_RECORDS,
+        max_wait_seconds=MAX_BATCH_WAIT_SECONDS,
+    )
+
+    shutting_down = False
+
+    def handle_revoke(consumer, partitions):
+        if not shutting_down and not batch.is_empty():
+            print("Rebalance detected: flushing pending batch")
+            flush_batch(
+                consumer,
+                batch,
+            )
+
+        on_revoke(
+            consumer,
+            partitions,
+        )
+
     consumer.subscribe(
         [TOPIC],
         on_assign=on_assign,
-        on_revoke=on_revoke,
+        on_revoke=handle_revoke,
     )
 
     print(f"Consumer started: {client_id}")
@@ -128,6 +198,15 @@ def run_consumer(
             message = consumer.poll(1.0)
 
             if message is None:
+                if batch.should_flush():
+                    committed = flush_batch(
+                        consumer,
+                        batch,
+                    )
+
+                    if committed and crash_after_commit:
+                        raise RuntimeError("Crash after commit")
+
                 continue
 
             if message.error():
@@ -138,10 +217,25 @@ def run_consumer(
                 raise RuntimeError("Crash before processing")
 
             try:
-                process_message(message, client_id)
+                event = process_message(
+                    message,
+                    client_id,
+                )
 
             except ValidationError as error:
-                dlq_record = build_dlq_record(message, error)
+                if not batch.is_empty():
+                    committed = flush_batch(
+                        consumer,
+                        batch,
+                    )
+
+                    if committed and crash_after_commit:
+                        raise RuntimeError("Crash after commit")
+
+                dlq_record = build_dlq_record(
+                    message,
+                    error,
+                )
 
                 publish_to_dlq(
                     producer,
@@ -164,21 +258,38 @@ def run_consumer(
 
                 continue
 
+            row = normalize_event(
+                event,
+                kafka_topic=message.topic(),
+                kafka_partition=message.partition(),
+                kafka_offset=message.offset(),
+                ingested_at=datetime.now(timezone.utc),
+            )
+
+            batch.add(
+                row,
+                topic=message.topic(),
+                partition=message.partition(),
+                offset=message.offset(),
+            )
+
             if crash_after_processing:
                 raise RuntimeError("Crash after processing")
 
-            consumer.commit(
-                message=message,
-                asynchronous=False,
-            )
+            if batch.should_flush():
+                committed = flush_batch(
+                    consumer,
+                    batch,
+                )
 
-            if crash_after_commit:
-                raise RuntimeError("Crash after commit")
+                if committed and crash_after_commit:
+                    raise RuntimeError("Crash after commit")
 
     except KeyboardInterrupt:
         print(f"\nConsumer interrupted: {client_id}")
 
     finally:
+        shutting_down = True
         consumer.close()
         print(f"Consumer closed: {client_id}")
 
