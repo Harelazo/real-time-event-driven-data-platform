@@ -1,13 +1,15 @@
 from datetime import UTC, datetime, timedelta
 
 import duckdb
-
+import pyarrow as pa
+import pyarrow.parquet as pq
 from src.curated.dedup import (
     create_deduplicated_views,
     get_duplicate_metrics,
 )
 from src.producer.generator import generate_events
 from src.storage.parquet_sink import (
+    PARQUET_SCHEMA,
     normalize_event,
     publish_rows,
 )
@@ -187,5 +189,141 @@ def test_curated_view_deduplicates_by_event_id(
     assert selected_b[0] == base_time + timedelta(
         seconds=2
     )
+
+    connection.close()
+
+
+def test_historical_and_new_parquet_schemas_are_read_together(
+    tmp_path,
+):
+    historical_event = generate_events(
+        event_count=1,
+        seed=901,
+    )[0]
+
+    new_event = generate_events(
+        event_count=1,
+        seed=902,
+    )[0]
+
+    ingested_at = datetime(
+        2026,
+        8,
+        26,
+        12,
+        0,
+        tzinfo=UTC,
+    )
+
+    historical_row = make_row(
+        historical_event,
+        partition=0,
+        offset=10,
+        ingested_at=ingested_at,
+    )
+
+    new_row = make_row(
+        new_event,
+        partition=0,
+        offset=20,
+        ingested_at=(
+            ingested_at
+            + timedelta(seconds=1)
+        ),
+    )
+
+    new_row["schema_version"] = 2
+    new_row["sales_channel"] = "web"
+
+    sales_channel_index = (
+        PARQUET_SCHEMA.get_field_index(
+            "sales_channel"
+        )
+    )
+
+    historical_schema = (
+        PARQUET_SCHEMA.remove(
+            sales_channel_index
+        )
+    )
+
+    historical_row_without_new_field = {
+        key: value
+        for key, value in historical_row.items()
+        if key != "sales_channel"
+    }
+
+    historical_directory = (
+        tmp_path
+        / "bronze"
+        / "order_events"
+        / (
+            "event_date="
+            f"{historical_row['event_date'].isoformat()}"
+        )
+    )
+
+    historical_directory.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    historical_path = (
+        historical_directory
+        / "historical.parquet"
+    )
+
+    historical_table = pa.Table.from_pylist(
+        [historical_row_without_new_field],
+        schema=historical_schema,
+    )
+
+    pq.write_table(
+        historical_table,
+        historical_path,
+    )
+
+    assert (
+        "sales_channel"
+        not in pq.ParquetFile(
+            historical_path
+        ).schema_arrow.names
+    )
+
+    publish_rows(
+        [new_row],
+        data_dir=tmp_path,
+    )
+
+    connection = duckdb.connect()
+
+    bronze_glob = str(
+        tmp_path
+        / "bronze"
+        / "order_events"
+        / "event_date=*"
+        / "*.parquet"
+    )
+
+    create_deduplicated_views(
+        connection,
+        bronze_glob=bronze_glob,
+    )
+
+    rows = connection.execute(
+        """
+        SELECT
+            kafka_offset,
+            schema_version,
+            sales_channel
+        FROM curated_order_events
+        ORDER BY kafka_offset
+        """
+    ).fetchall()
+
+    assert rows == [
+        (10, 1, None),
+        (20, 2, "web"),
+    ]
 
     connection.close()

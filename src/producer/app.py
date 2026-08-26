@@ -31,6 +31,7 @@ def run_producer(
     seed: int,
     generation_rate: float,
     duplicate_first_event: bool = False,
+    order_created_version: int = 1,
 ):
     if generation_rate < 0:
         raise ValueError(
@@ -40,6 +41,7 @@ def run_producer(
     events = generate_events(
         event_count=event_count,
         seed=seed,
+        order_created_version=order_created_version,
     )
 
     delivery_events = prepare_events_for_delivery(
@@ -145,6 +147,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--duplicate-first-event",
         action="store_true",
+    )
+    parser.add_argument(
+        "--order-created-version",
+        type=int,
+        choices=[1, 2],
+        default=1,
     )
 
     args = parser.parse_args()

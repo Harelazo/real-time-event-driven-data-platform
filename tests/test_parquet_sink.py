@@ -1,5 +1,11 @@
 from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID
 
+from contracts.events import (
+    OrderCreatedEventV2,
+    OrderCreatedPayloadV2,
+)
 import pyarrow.parquet as pq
 import pytest
 
@@ -294,3 +300,82 @@ def test_crash_after_publish_does_not_commit_source_offsets(
     assert publish_called is True
     assert consumer.commit_called is False
     assert batch.is_empty() is False
+
+def test_v1_and_v2_normalize_to_stable_parquet_schema(
+    tmp_path,
+):
+    v1_event = generate_events(
+        event_count=1,
+        seed=42,
+    )[0]
+
+    v2_event = OrderCreatedEventV2(
+        event_id=UUID(
+            "550e8400-e29b-41d4-a716-446655440010"
+        ),
+        event_type="order_created",
+        schema_version=2,
+        occurred_at=v1_event.occurred_at,
+        order_id="order-42-v2",
+        payload=OrderCreatedPayloadV2(
+            customer_id="customer-v2",
+            amount=Decimal("219.90"),
+            currency="USD",
+            item_count=3,
+            sales_channel="web",
+        ),
+    )
+
+    v1_row = normalize_event(
+        v1_event,
+        kafka_topic="orders.events.v1",
+        kafka_partition=0,
+        kafka_offset=10,
+        ingested_at=datetime(
+            2026,
+            8,
+            26,
+            12,
+            0,
+            tzinfo=UTC,
+        ),
+    )
+
+    v2_row = normalize_event(
+        v2_event,
+        kafka_topic="orders.events.v1",
+        kafka_partition=0,
+        kafka_offset=11,
+        ingested_at=datetime(
+            2026,
+            8,
+            26,
+            12,
+            0,
+            1,
+            tzinfo=UTC,
+        ),
+    )
+
+    assert v1_row["sales_channel"] is None
+    assert v2_row["sales_channel"] == "web"
+
+    published_files = publish_rows(
+        [v1_row, v2_row],
+        data_dir=tmp_path,
+    )
+
+    assert len(published_files) == 1
+
+    table = pq.ParquetFile(
+        published_files[0]
+    ).read()
+
+    assert table.schema == PARQUET_SCHEMA
+
+    assert table.column(
+        "sales_channel"
+    ).to_pylist() == [
+        None,
+        "web",
+    ]

@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from src.contracts.events import (
     OrderCreatedEvent,
+    OrderCreatedEventV2,
     PaymentCompletedEvent,
     OrderCancelledEvent,
     OrderShippedEvent,
@@ -147,7 +148,7 @@ def test_unsupported_schema_version_is_rejected():
     {
       "event_id": "550e8400-e29b-41d4-a716-446655440000",
       "event_type": "order_created",
-      "schema_version": 2,
+      "schema_version": 3,
       "occurred_at": "2026-08-21T17:30:00Z",
       "order_id": "order-123",
       "payload": {
@@ -162,7 +163,8 @@ def test_unsupported_schema_version_is_rejected():
     with pytest.raises(ValidationError) as exc_info:
         event_adapter.validate_json(raw_json)
 
-    assert exc_info.value.errors()[0]["type"] == "literal_error"
+    assert exc_info.value.errors()[0]["type"] == "union_tag_invalid"
+
 
 def test_valid_payment_completed_event():
     raw_json = """
@@ -246,3 +248,28 @@ def test_extra_payload_field_is_rejected():
         event_adapter.validate_json(raw_json)
 
     assert exc_info.value.errors()[0]["type"] == "extra_forbidden"
+
+
+def test_valid_order_created_v2_event():
+    raw_json = """
+    {
+      "event_id": "550e8400-e29b-41d4-a716-446655440010",
+      "event_type": "order_created",
+      "schema_version": 2,
+      "occurred_at": "2026-08-21T17:30:00Z",
+      "order_id": "order-123",
+      "payload": {
+        "customer_id": "customer-42",
+        "amount": "219.90",
+        "currency": "USD",
+        "item_count": 3,
+        "sales_channel": "web"
+      }
+    }
+    """
+
+    event = event_adapter.validate_json(raw_json)
+
+    assert isinstance(event, OrderCreatedEventV2)
+    assert event.schema_version == 2
+    assert event.payload.sales_channel == "web"

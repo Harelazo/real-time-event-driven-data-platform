@@ -25,7 +25,8 @@ def create_deduplicated_views(
         CREATE OR REPLACE VIEW bronze_order_events AS
         SELECT *
         FROM read_parquet(
-            '{escaped_bronze_glob}'
+            '{escaped_bronze_glob}',
+            union_by_name = true
         )
         """
     )

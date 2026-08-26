@@ -10,6 +10,7 @@ from contracts.events import (
     EVENT,
     OrderCancelledEvent,
     OrderCreatedEvent,
+    OrderCreatedEventV2,
     OrderShippedEvent,
     PaymentCompletedEvent,
 )
@@ -31,6 +32,7 @@ PARQUET_SCHEMA = pa.schema(
         pa.field("amount", pa.decimal128(12, 2)),
         pa.field("currency", pa.string()),
         pa.field("item_count", pa.int32()),
+        pa.field("sales_channel", pa.string()),
 
         pa.field("payment_method", pa.string()),
         pa.field("transaction_id", pa.string()),
@@ -73,6 +75,7 @@ def normalize_event(
         "amount": None,
         "currency": None,
         "item_count": None,
+        "sales_channel": None,
 
         "payment_method": None,
         "transaction_id": None,
@@ -90,11 +93,17 @@ def normalize_event(
         "event_date": event.occurred_at.date(),
     }
 
-    if isinstance(event, OrderCreatedEvent):
+    if isinstance(
+        event,
+        (OrderCreatedEvent, OrderCreatedEventV2),
+    ):
         row["customer_id"] = event.payload.customer_id
         row["amount"] = event.payload.amount
         row["currency"] = event.payload.currency
         row["item_count"] = event.payload.item_count
+
+        if isinstance(event, OrderCreatedEventV2):
+            row["sales_channel"] = event.payload.sales_channel
 
     elif isinstance(event, PaymentCompletedEvent):
         row["payment_method"] = event.payload.payment_method
@@ -127,7 +136,10 @@ def publish_rows(
     if not rows:
         return []
 
-    rows_by_date: dict[date, list[dict[str, object]]] = defaultdict(list)
+    rows_by_date: dict[
+        date,
+        list[dict[str, object]],
+    ] = defaultdict(list)
 
     for row in rows:
         event_date = row["event_date"]
@@ -149,12 +161,22 @@ def publish_rows(
             / "order_events"
             / f"event_date={event_date.isoformat()}"
         )
-        final_dir.mkdir(parents=True, exist_ok=True)
+        final_dir.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
         file_id = uuid4()
 
-        temp_path = temp_dir / f"batch_{file_id}.tmp"
-        final_path = final_dir / f"batch_{file_id}.parquet"
+        temp_path = (
+            temp_dir
+            / f"batch_{file_id}.tmp"
+        )
+
+        final_path = (
+            final_dir
+            / f"batch_{file_id}.parquet"
+        )
 
         table = rows_to_table(date_rows)
 
@@ -167,8 +189,12 @@ def publish_rows(
             temp_path.replace(final_path)
 
         finally:
-            temp_path.unlink(missing_ok=True)
+            temp_path.unlink(
+                missing_ok=True,
+            )
 
-        published_files.append(final_path)
+        published_files.append(
+            final_path
+        )
 
     return published_files

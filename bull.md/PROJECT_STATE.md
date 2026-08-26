@@ -26,9 +26,13 @@ Sprint 8 — Replay, Duplicate Delivery, and Deduplication: COMPLETE and VERIFIE
 
 Sprint 9 — DuckDB Analytics: COMPLETE and VERIFIED.
 
-Current step: begin Sprint 10 — Schema Evolution.
+Sprint 10 — Schema Evolution: IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED.
 
-Sprint 0 through Sprint 9 are fully verified. Do not repeat completed-sprint verification unless repository inspection reveals a real regression, missing implementation, or a Definition of Done item that was not actually demonstrated.
+One literal Sprint 10 Definition of Done item remains intentionally deferred to Sprint 12: full compatibility-behavior documentation.
+
+Current step: begin Sprint 11 — Observability, Tests, CI, and Portability.
+
+Sprint 0 through Sprint 9 are fully COMPLETE and VERIFIED. Sprint 10 technical behavior is implemented and verified, but it must not be labeled fully COMPLETE and VERIFIED until the deferred compatibility documentation is completed in the final documentation sprint. Do not repeat completed-sprint verification unless repository inspection reveals a real regression, missing implementation, or an unproven Definition of Done item.
 
 What Sprint 0 Completed
 
@@ -2039,7 +2043,11 @@ orders.events.dlq.v1
 
 The project remains ZERO COST and local-first.
 
-Current Project Status
+Historical Status Snapshot Before Sprint 10
+
+This block is retained as historical context from the pre-Sprint-10 state. The authoritative current status is the Current Status section at the top of this file and the final Current Project Status section near the end.
+
+At this historical checkpoint:
 
 Sprint 0 — Scope Freeze, Decisions, and Bootstrap: COMPLETE and VERIFIED.
 
@@ -2061,9 +2069,7 @@ Sprint 8 — Replay, Duplicate Delivery, and Deduplication: COMPLETE and VERIFIE
 
 Sprint 9 — DuckDB Analytics: COMPLETE and VERIFIED.
 
-Current step: begin Sprint 10 — Schema Evolution.
-
-Sprint 0 through Sprint 9 are complete and verified. Do not repeat completed-sprint verification unless actual repository inspection reveals a regression, missing implementation, or an unproven Definition of Done item.
+The next planned step at that checkpoint was Sprint 10 — Schema Evolution.
 
 Sprint 8 Objective
 
@@ -3179,25 +3185,23 @@ Sprint 8 — Replay, Duplicate Delivery, and Deduplication: COMPLETE and VERIFIE
 
 Sprint 9 — DuckDB Analytics: COMPLETE and VERIFIED.
 
+Sprint 10 — Schema Evolution: IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED.
+
+Sprint 10 has one intentionally deferred Master Guide Definition of Done item: full compatibility-behavior documentation. That documentation will be completed as part of Sprint 12 so the final project documentation explains the system cohesively rather than creating a temporary standalone documentation artifact now.
+
 Current step:
 
-Begin Sprint 10 — Schema Evolution.
+Begin Sprint 11 — Observability, Tests, CI, and Portability.
 
-Sprint 0 through Sprint 9 are complete and verified. Do not repeat completed-sprint verification unless actual repository inspection reveals a regression, missing implementation, or an unproven Definition of Done item.
+Do not relabel Sprint 10 as fully COMPLETE and VERIFIED until the deferred documentation requirement is satisfied.
 
-Sprint 10 Objective
+What Sprint 10 Completed
 
-Sprint 10 — Schema Evolution
+Objective
 
-Expected time from PROJECT_MASTER_GUIDE.md:
+Demonstrate that the event contract is not frozen forever and that the platform can evolve one event contract without breaking supported historical data or forcing downstream analytics to branch on every event version.
 
-2–4 hours
-
-Objective:
-
-Demonstrate that the event contract is not frozen forever.
-
-Sprint 10 Concepts to Learn Before Implementation
+Concepts Learned
 
 backward compatibility
 
@@ -3209,71 +3213,718 @@ version-aware validation
 
 normalization across versions
 
-Sprint 10 Planned Implementation Scope from PROJECT_MASTER_GUIDE.md
+stable downstream schema
 
-Create one small, justified v2.
+when Schema Registry is and is not justified
 
-The Master Guide example is:
+Sprint 10 Schema Change
 
-add optional sales_channel to order_created
+Implemented one small, justified v2 for order_created.
 
-but the exact v2 change must be reviewed before implementation.
+The v2 change adds the optional field:
 
-Do not create a version merely to check a box.
+sales_channel
 
-Producer should be able to emit:
+This was chosen because it is a realistic additive business/analytics field and demonstrates schema evolution without inventing unnecessary versions or changing the meaning of existing fields.
 
-v1
+The project did not create artificial v2 copies of every event type.
 
-v2
+Current supported contract behavior:
 
-Consumer should:
+order_created schema_version=1
+-> supported
+-> no sales_channel in the source payload
+-> normalized downstream as sales_channel = NULL
 
-support both versions
+order_created schema_version=2
+-> supported
+-> sales_channel is accepted and preserved
 
-normalize both versions to one stable sink schema
+payment_completed
+order_cancelled
+order_shipped
+-> remain on schema_version=1 because their contracts did not change
 
-send unsupported future versions to the DLQ
+unsupported future schema versions
+-> contract validation fails predictably
+-> existing ValidationError handling sends the source record to the DLQ
 
-Sprint 10 Required Testing / Verification
+Version-Aware Contract Implementation
 
-mixed v1/v2 stream
+Modified:
+
+src/contracts/events.py
+
+Introduced a shared envelope base for fields common across versions.
+
+Version-specific envelopes keep schema_version strict:
+
+EventEnvelope
+-> schema_version: Literal[1]
+
+EventEnvelopeV2
+-> schema_version: Literal[2]
+
+Added:
+
+OrderCreatedPayloadV2
+
+OrderCreatedEventV2
+
+The v2 payload extends the existing order_created payload with optional sales_channel while preserving the existing field meanings.
+
+Validation now uses two discriminators conceptually:
+
+schema_version
+-> selects the versioned event union
+
+event_type
+-> selects the concrete event type within that supported version
+
+The resulting mental model is:
+
+schema_version
+-> which contract version should interpret the record?
+
+event_type
+-> which event model inside that version?
+
+normalization
+-> how should supported versions become one stable downstream representation?
+
+The project intentionally did not use a single permissive model such as schema_version: Literal[1, 2] with many optional fields because that would weaken the distinction between explicit contract versions.
+
+Contract Tests
+
+Updated tests/test_event_contracts.py.
+
+Verified:
+
+v1 order_created still validates
+
+v2 order_created validates
+
+v2 sales_channel is preserved
+
+unsupported future schema_version=3 is rejected
+
+The focused contract test run passed.
+
+Stable Downstream Normalization
+
+Modified:
+
+src/storage/parquet_sink.py
+
+The existing normalize_event() pattern was reused rather than introducing a new abstraction.
+
+Added sales_channel to the stable Parquet schema.
+
+Normalization behavior:
+
+order_created v1
+-> sales_channel = NULL
+
+order_created v2
+-> sales_channel = event.payload.sales_channel
+
+Both versions therefore produce one stable downstream row shape.
+
+This keeps DuckDB analytics and other downstream code from needing repeated version checks.
+
+Parquet Verification
+
+Updated tests/test_parquet_sink.py.
+
+Added a focused mixed-version normalization test.
+
+Verified one v1 order_created and one v2 order_created normalize into the same PARQUET_SCHEMA.
+
+Verified:
+
+v1 sales_channel is NULL
+
+v2 sales_channel is preserved
+
+the value is actually written into and read back from Parquet
+
+Import Identity Issue Found and Resolved
+
+During the first Parquet test run, the v2 sales_channel remained NULL even though the v2 object contained the field.
+
+Root cause:
+
+The test imported the v2 model from:
+
+src.contracts.events
+
+while production code under PYTHONPATH=src imported it from:
+
+contracts.events
+
+Python treated those as different module/class identities, so isinstance(event, OrderCreatedEventV2) returned False.
+
+The test imports were aligned with the project's runtime import convention:
+
+from contracts.events import ...
+
+After that correction, the focused tests passed.
+
+Important lesson:
+
+Under this repository's PYTHONPATH=src execution model, do not mix src.contracts.events and contracts.events class imports when class identity matters.
+
+Historical Parquet Compatibility
+
+A real Sprint 10 red flag was identified before implementation:
+
+Historical Parquet files from earlier sprints do not contain sales_channel.
+
+New Parquet files do contain sales_channel.
+
+Deleting historical data would violate the Sprint 10 Definition of Done.
+
+Modified:
+
+src/curated/dedup.py
+
+DuckDB now reads the Bronze Parquet glob using:
+
+union_by_name = true
+
+This allows historical and new Parquet files with additive schema differences to be read together by column name.
+
+Behavior:
+
+historical file without sales_channel
+-> DuckDB exposes sales_channel as NULL
+
+new file with sales_channel
+-> DuckDB exposes the stored value
+
+Historical files do not need to be deleted or rewritten.
+
+Historical Compatibility Test
+
+Updated tests/test_curated_dedup.py.
+
+The test deliberately creates:
+
+one historical Parquet file whose physical schema does not contain sales_channel at all
+
+one new Parquet file whose schema contains sales_channel
+
+Then it creates the real Bronze/Curated DuckDB views and queries both files together.
+
+Verified:
+
+historical row -> schema_version=1, sales_channel=NULL
+
+new row -> schema_version=2, sales_channel=web
+
+This directly proves the Master Guide requirement that historical Parquet files do not need to be deleted.
+
+Producer Version Support
+
+Modified:
+
+src/producer/generator.py
+
+src/producer/app.py
+
+The deterministic generator now accepts:
+
+order_created_version=1
+
+or
+
+order_created_version=2
+
+Default remains version 1 so existing calls remain backward compatible.
+
+For order_created v2, the deterministic generator supplies a sales_channel from the intentionally small set:
+
+web
+
+mobile_app
+
+partner
+
+The generator rejects unsupported requested order_created versions.
+
+The real producer CLI now exposes:
+
+--order-created-version 1
+
+or
+
+--order-created-version 2
+
+No Kafka integration experiment was repeated merely to observe output because automated tests are sufficient for this behavior and the Master Guide explicitly discourages unnecessary repeated experiments.
+
+Producer Tests
+
+Updated tests/test_producer_generator.py.
+
+Verified:
+
+the generator can intentionally emit order_created v2
+
+v2 generated events contain supported sales_channel values
+
+unsupported requested order_created versions are rejected
+
+existing producer behavior remains green
+
+Consumer Version Behavior
+
+No new schema-specific branching was added to src/consumer/app.py.
+
+This is intentional.
+
+The consumer already validates incoming JSON through the shared event_adapter.
+
+After Sprint 10 contract changes:
+
+v1 -> accepted by event_adapter
+
+v2 -> accepted by event_adapter
+
+unsupported future version -> ValidationError
+
+The existing Sprint 6 ValidationError path already performs:
+
+ValidationError
+-> build DLQ record
+-> publish to orders.events.dlq.v1
+-> wait for confirmed DLQ delivery
+-> commit the source Kafka message
+
+Therefore Sprint 10 reuses existing failure semantics rather than duplicating version-specific DLQ logic.
+
+Consumer Schema-Evolution Tests
+
+Added:
+
+tests/test_consumer_schema_evolution.py
+
+The tests use lightweight fake Kafka Consumer/Producer objects while exercising the real consumer processing loop.
+
+This avoids starting a real broker when deterministic tests can prove the required behavior.
+
+Mixed v1/v2 Stream Verification
+
+Generated one order_created v1 and one order_created v2.
+
+Passed both through the real consumer processing path.
+
+Verified:
+
+both records are accepted
+
+both reach the normalized batch
+
+v1 sales_channel = NULL
+
+v2 sales_channel is preserved
+
+the batch commit advances beyond both source offsets
+
+This satisfies the Master Guide mixed v1/v2 stream verification requirement.
+
+Unsupported Future Version DLQ Verification
+
+Created an otherwise valid order_created record and changed:
+
+schema_version = 3
+
+Verified:
+
+the record is rejected by contract validation
+
+the record does not reach Parquet publication
+
+the record is published to orders.events.dlq.v1
+
+the DLQ payload preserves the unsupported schema_version and source Kafka metadata
+
+the source Kafka message is committed after confirmed DLQ delivery
+
+This proves unsupported future versions reuse the existing poison-data/DLQ semantics correctly.
+
+Sprint 10 Verification Strategy
+
+Did not repeat Sprint 0–9 manual Kafka experiments.
+
+Used focused automated tests when they fully proved the required behavior.
+
+After focused Sprint 10 tests were green, the full project test suite was run and reported green.
+
+The exact final test count was not captured in the conversation output, so this state intentionally does not invent a number.
+
+Sprint 10 Technical Verification Summary
+
+Verified:
 
 v1 still works
 
+v2 works
+
+validation is version-aware
+
 v2 field is preserved
 
-unsupported version goes to DLQ
+v1 and v2 normalize to one stable sink schema
 
-Sprint 10 Definition of Done Target
+historical Parquet files remain valid without deletion
 
-compatibility behavior is documented
+old and new Parquet schemas are readable together
 
-historical Parquet files do not need to be deleted
+Producer can emit order_created v1 or v2
 
-student can explain when a Schema Registry might become justified
+mixed v1/v2 consumer processing works
 
-Sprint 10 Do NOT Build Yet
+unsupported future versions are rejected
 
-Schema Registry by default
+unsupported future versions go to the existing DLQ
 
-ten artificial schema versions
+source offset commit occurs after confirmed DLQ delivery
 
-Sprint 10 Red Flag Checkpoint
+full project test suite remains green
 
-If there is no business or learning reason for the schema change, do not invent a version solely to say "schema evolution."
+Schema Registry Decision
+
+Schema Registry was intentionally not added.
+
+Current project conditions:
+
+one Python codebase
+
+small controlled number of producers/consumers
+
+versioned Pydantic contracts
+
+automated compatibility tests
+
+limited schema evolution
+
+Under these conditions, a Schema Registry would add infrastructure and complexity without solving a current project problem.
+
+A Schema Registry could become justified when the platform has conditions such as:
+
+many independently deployed producers and consumers
+
+multiple teams owning event contracts
+
+multiple implementation languages
+
+frequent schema evolution
+
+need for centralized compatibility enforcement
+
+need for centralized schema discovery/governance
+
+Key lesson:
+
+schema_version=2 does not automatically mean Schema Registry is required.
+
+Sprint 10 Definition of Done Status
+
+Historical Parquet files do not need to be deleted.
+
+SATISFIED and VERIFIED.
+
+The student can explain when a Schema Registry might become justified.
+
+SATISFIED.
+
+Compatibility behavior is documented.
+
+DEFERRED BY DECISION TO SPRINT 12.
+
+The learner chose to create the full project documentation cohesively in the final portfolio/documentation sprint rather than creating a standalone Sprint 10 compatibility document now.
+
+Therefore the accurate current status is:
+
+Sprint 10 — IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED.
+
+It is not yet labeled fully COMPLETE and VERIFIED against every literal Master Guide DoD item because the compatibility-documentation item is intentionally deferred.
+
+Sprint 10 Scope Discipline
+
+Did not add Schema Registry.
+
+Did not create artificial versions for unchanged event types.
+
+Did not add exactly-once semantics.
+
+Did not add Kafka transactions.
+
+Did not add Redis deduplication.
+
+Did not add S3.
+
+Did not add Iceberg or Delta Lake.
+
+Did not add Spark.
+
+Did not add dbt.
+
+Did not add Airflow.
+
+Did not add Kubernetes.
+
+Did not add cloud services.
+
+Did not add optimization or benchmarking work.
+
+Did not introduce speculative abstractions or unrelated refactors.
+
+Sprint 10 Repository Changes
+
+Sprint 10 added / modified the following project files:
+
+src/contracts/events.py
+
+src/storage/parquet_sink.py
+
+src/curated/dedup.py
+
+src/producer/generator.py
+
+src/producer/app.py
+
+tests/test_event_contracts.py
+
+tests/test_parquet_sink.py
+
+tests/test_curated_dedup.py
+
+tests/test_producer_generator.py
+
+tests/test_consumer_schema_evolution.py
+
+No Schema Registry configuration or service was added.
+
+No new database, cloud service, or paid dependency was added.
+
+Current End-to-End Mental Model After Sprint 10
+
+Producer Generator
+-> creates deterministic logical order lifecycles
+-> can intentionally emit order_created v1 or v2
+
+Producer
+-> publishes keyed order events to Kafka
+-> retains existing duplicate/failure test capability
+
+Kafka
+-> retained event transport with partition-local ordering, offsets, replay, and consumer-group progress
+
+Version-Aware Contracts
+-> schema_version chooses the supported contract version
+-> event_type chooses the concrete event inside that version
+-> unsupported future versions fail predictably
+
+Consumer
+-> validates records through the shared version-aware event_adapter
+-> sends poison/unsupported records through the existing confirmed-delivery DLQ path
+-> batches valid records
+-> controls manual offset commits
+
+Normalization
+-> converts supported event versions to one stable downstream row schema
+-> v1 order_created receives sales_channel=NULL
+-> v2 order_created preserves sales_channel
+
+Parquet / Bronze
+-> stores the stable analytical schema for new files
+-> may contain duplicates because ingestion remains at-least-once
+-> historical files are not rewritten merely because the schema evolved
+
+DuckDB Bronze Reader
+-> uses union_by_name=true
+-> reads old files without sales_channel and new files with sales_channel together
+
+DuckDB / Curated
+-> deduplicates by event_id
+-> keeps the deterministic first occurrence
+
+Order Lifecycle / Metrics / Sequence / Anomalies
+-> continue consuming the stable curated schema
+-> do not need version-specific branching for the additive field
+
+Delivery Semantics Remain
+
+at-least-once ingestion
++
+downstream deduplication
+
+The project still does not claim exactly-once semantics.
+
+Sprint 11 Objective
+
+Sprint 11 — Observability, Tests, CI, and Portability
+
+Expected time from PROJECT_MASTER_GUIDE.md:
+
+4–6 hours
+
+Objective:
+
+Make the system diagnosable, verifiable, and reproducible from a clean clone.
+
+Sprint 11 Concepts to Learn Before Implementation
+
+practical observability
+
+logs
+
+counters
+
+timings
+
+unit vs integration testing in a broker/filesystem system
+
+failure-semantics testing
+
+Sprint 11 Planned Implementation Scope from PROJECT_MASTER_GUIDE.md
+
+Structured logs with useful context where appropriate, including:
+
+event_id
+
+order_id
+
+partition
+
+offset
+
+event type
+
+failure category
+
+Lightweight metrics / counters, with examples such as:
+
+consumed records
+
+valid records
+
+invalid records
+
+DLQ records
+
+batches flushed
+
+files written
+
+rows written
+
+processing failures
+
+Testing areas to inspect and fill only where meaningful:
+
+contract unit tests
+
+generator tests
+
+storage helper tests
+
+Kafka integration tests
+
+DLQ integration tests
+
+Parquet integration tests
+
+DuckDB analytics tests
+
+failure/replay tests
+
+CI is optional and should be included only if it remains stable, zero cost, and worth the setup time.
+
+Portability requires a clean-clone setup test.
+
+Sprint 11 Testing / Verification
+
+happy path
+
+crash/replay path
+
+bad data
+
+sink failure
+
+data directory is gitignored
+
+no secrets
+
+no paid credentials
+
+Sprint 11 Definition of Done Target
+
+System can be recreated from a clean clone.
+
+Test suite proves meaningful behavior.
+
+Logs make failures understandable.
+
+CI, if included, uses no paid infrastructure.
+
+Sprint 11 Do NOT Build Yet
+
+Prometheus/Grafana stack
+
+distributed tracing stack
+
+heavy load-testing platform
+
+Sprint 11 Red Flag Checkpoint
+
+If observability requires several new containers, ask:
+
+What failure can we currently not understand without them?
+
+If there is no strong answer, do not add them.
+
+Sprint 12 Deferred Documentation Reminder
+
+Sprint 12 remains the final Portfolio Finish, Demo, and Interview Preparation sprint.
+
+The Sprint 10 compatibility-behavior documentation that was intentionally deferred must be incorporated into the final documentation in Sprint 12 so that no documentation drift remains and Sprint 10 can then be labeled fully COMPLETE and VERIFIED.
 
 Intentionally Not Building Yet
 
-Do not begin these until their planned sprints unless repository evidence creates a genuine red flag:
+Do not begin these unless the Master Guide requires them or repository evidence reveals a genuine problem:
 
-Sprint 11 observability / broader test suite / CI / portability
+Prometheus/Grafana stack
 
-Sprint 12 portfolio README / diagrams / demo / interview preparation
+distributed tracing stack
 
-Schema Registry remains intentionally out of scope by default.
+heavy load-testing platform
 
-Exactly-once transactions, Redis deduplication, S3, Iceberg, Delta Lake, Kubernetes, cloud services, Spark, dbt, and Airflow remain outside the current plan unless a future Master Guide requirement or a genuine engineering problem justifies them.
+Schema Registry by default
+
+exactly-once Kafka transactions
+
+Redis deduplication
+
+S3
+
+Iceberg
+
+Delta Lake
+
+Kubernetes
+
+cloud services
+
+Spark
+
+dbt
+
+Airflow
+
+optimization / benchmarking outside the Master Guide
 
 Learning Workflow Reminder
 
@@ -3310,30 +3961,38 @@ Read DAILY_REPORT.md completely.
 
 Inspect the actual updated repository and files rather than relying on this state document alone.
 
-Confirm Sprint 0 through Sprint 9 are COMPLETE and VERIFIED from the state and repository evidence.
+Confirm Sprint 0 through Sprint 9 are COMPLETE and VERIFIED.
 
-Do not repeat Sprint 0–9 verification unless repository inspection reveals a real regression, missing implementation, or an unproven Definition of Done item.
+Confirm Sprint 10 is IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED, with only the compatibility-documentation DoD item intentionally deferred to Sprint 12.
 
-Begin Sprint 10 — Schema Evolution.
+Do not repeat Sprint 0–10 verification unless repository inspection reveals a real regression, missing implementation, or an unproven Definition of Done item.
 
-Before implementation, reread the exact Sprint 10 scope and Definition of Done from PROJECT_MASTER_GUIDE.md and teach the required concepts first:
+Begin Sprint 11 — Observability, Tests, CI, and Portability.
 
-backward compatibility
+Before implementation, reread the exact Sprint 11 scope and Definition of Done from PROJECT_MASTER_GUIDE.md.
 
-additive change
+Inspect the current consumer logging, producer logging, batch flush reporting, DLQ error context, tests, .gitignore, pyproject.toml, Docker setup, and clean-clone requirements before choosing changes.
 
-breaking change
+Teach the Sprint 11 observability/testing concepts before adding new logging or counters.
 
-version-aware validation
+Prefer lightweight in-process logs/counters and meaningful tests.
 
-normalization across versions
+Do not introduce Prometheus, Grafana, distributed tracing, or additional observability containers unless a real failure cannot be understood without them.
 
-Then inspect the current versioned contract, producer generation path, consumer validation / DLQ path, and stable Parquet sink schema before choosing the smallest justified v2.
+Treat CI as optional: use it only if it remains stable, zero cost, and worth the setup time.
 
-Do not mechanically add sales_channel merely because it is the Master Guide example. Confirm that the change is useful for teaching the required compatibility behavior.
+Preserve Sprint 10 decisions:
 
-The producer should eventually support emitting both v1 and v2.
+version-aware Pydantic contracts
 
-The consumer should eventually support both versions, normalize them to one stable sink schema, and route unsupported future versions to the DLQ.
+order_created v1 + v2 only where justified
 
-Do not jump ahead to Sprint 11 observability / CI work, Sprint 12 portfolio polish, Schema Registry, Kafka transactions, exactly-once claims, Redis deduplication, S3, Iceberg, Delta Lake, Kubernetes, cloud services, Spark, dbt, Airflow, optimization, benchmarking, or unrelated refactors.
+stable downstream normalization
+
+historical Parquet compatibility through DuckDB union_by_name
+
+unsupported future versions through the existing DLQ path
+
+no Schema Registry by default
+
+Do not jump ahead to Sprint 12 portfolio polish until Sprint 11 is complete, except that Sprint 12 must eventually absorb the deferred Sprint 10 compatibility documentation.

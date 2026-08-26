@@ -3729,3 +3729,602 @@ Do not add Schema Registry by default.
 Do not invent many artificial schema versions.
 
 Do not create a schema version solely to check a box.
+2026-08-26 — Sprint 10 — Schema Evolution
+
+Session Goal
+
+Continue Project 4 from the verified Sprint 9 state and implement the technical scope of Sprint 10 — Schema Evolution according to PROJECT_MASTER_GUIDE.md, while preserving existing behavior and avoiding unnecessary infrastructure such as Schema Registry.
+
+Repository Review Before Implementation
+
+Inspected the uploaded full repository ZIP before making changes.
+
+Read PROJECT_MASTER_GUIDE.md in full.
+
+Read LEARNING_PROFILE.md in full.
+
+Read PROJECT_STATE.md in full.
+
+Read DAILY_REPORT.md in full.
+
+Reviewed the relevant implementation and tests, especially:
+
+src/contracts/events.py
+
+src/producer/generator.py
+
+src/producer/app.py
+
+src/consumer/app.py
+
+src/consumer/batch.py
+
+src/storage/parquet_sink.py
+
+src/curated/dedup.py
+
+all SQL files
+
+all existing tests
+
+pyproject.toml
+
+docker-compose.yml
+
+Confirmed the starting project status:
+
+Sprint 0 through Sprint 9 were COMPLETE AND VERIFIED.
+
+Confirmed the existing delivery model remained:
+
+at-least-once ingestion
+
+
+
+downstream deduplication
+
+and not exactly-once.
+
+Sprint 10 Scope Confirmed from the Master Guide
+
+The Sprint 10 objective is to demonstrate that the event contract is not frozen forever.
+
+The required learning scope is:
+
+backward compatibility
+
+additive change
+
+breaking change
+
+version-aware validation
+
+normalization across versions
+
+The intended system behavior is:
+
+v1 events
+
+
+
+v2 events
+
+-> version-aware validation
+
+-> normalization
+
+-> stable downstream schema
+
+The producer must be able to emit supported versions.
+
+The consumer must accept supported versions and reject unsupported future versions through the existing DLQ flow.
+
+Required verification includes:
+
+mixed v1/v2 stream
+
+v1 still works
+
+v2 field is preserved
+
+unsupported future version goes to DLQ
+
+The Master Guide does not require Schema Registry implementation for this sprint.
+
+Schema Evolution Concepts Learned
+
+Clarified the mental model:
+
+event_type
+
+= what happened
+
+schema_version
+
+= which contract must be used to understand the event
+
+normalization
+
+= how different supported event versions are converted into one stable downstream representation
+
+Clarified backward compatibility:
+
+a newer version of the system must still be able to consume supported historical events created under an older contract.
+
+Clarified additive changes:
+
+an additive change introduces new information without changing the meaning or type of existing fields.
+
+Clarified breaking changes:
+
+examples include removing a field that consumers depend on, changing the meaning of an existing field, or changing an existing field to an incompatible type.
+
+Chosen v2 Change
+
+Chose a small justified additive change only for order_created.
+
+Added an optional v2 payload field:
+
+sales_channel
+
+Example values used by the generator:
+
+web
+
+mobile_app
+
+partner
+
+No artificial v2 variants were created for payment_completed, order_cancelled, or order_shipped because their contracts did not change.
+
+Version-Aware Contracts
+
+Updated src/contracts/events.py.
+
+Introduced a common EventEnvelopeBase for fields shared across versions.
+
+Kept the v1 envelope contract strict with:
+
+schema_version = Literal[1]
+
+Added a v2 envelope contract with:
+
+schema_version = Literal[2]
+
+Added OrderCreatedPayloadV2 as an additive extension of the existing OrderCreatedPayload.
+
+Added OrderCreatedEventV2.
+
+Separated the event union into versioned branches:
+
+V1_EVENT
+
+V2_EVENT
+
+Then created a top-level EVENT union discriminated first by:
+
+schema_version
+
+and then by:
+
+event_type
+
+This changed the validation mental model from:
+
+event_type -> model where schema_version must always equal 1
+
+to:
+
+schema_version -> supported version contract -> event_type -> concrete model
+
+Unsupported future versions continue to produce a Pydantic ValidationError.
+
+Contract Verification
+
+Updated tests/test_event_contracts.py.
+
+Verified that order_created v1 remains valid.
+
+Verified that order_created v2 is accepted.
+
+Verified that Pydantic returns OrderCreatedEventV2 for schema_version=2.
+
+Verified that sales_channel is preserved through validation.
+
+Moved the unsupported-version verification from schema_version=2 to schema_version=3 because version 2 is now intentionally supported.
+
+Focused contract test result:
+
+12 passed
+
+Stable Downstream Normalization
+
+Updated src/storage/parquet_sink.py.
+
+Extended PARQUET_SCHEMA with:
+
+sales_channel
+
+The stable downstream representation now includes sales_channel for all rows.
+
+For order_created v1:
+
+sales_channel = NULL
+
+For order_created v2:
+
+sales_channel = the value supplied in the event
+
+Updated normalize_event() so both OrderCreatedEvent and OrderCreatedEventV2 normalize into the same row shape.
+
+The rest of the downstream pipeline therefore does not need version checks spread throughout analytics code.
+
+Added focused Parquet verification proving that:
+
+v1 and v2 normalize into the same schema
+
+v1 produces sales_channel = NULL
+
+v2 preserves sales_channel
+
+sales_channel is physically written to the Parquet output
+
+Import Identity Issue Found During Verification
+
+The first normalization test failed because the test imported OrderCreatedEventV2 through:
+
+src.contracts.events
+
+while production code imported the same source file through:
+
+contracts.events
+
+Python treated these as two different module identities and therefore two different class identities.
+
+As a result:
+
+isinstance(event, OrderCreatedEventV2)
+
+returned False even though the class definitions were textually identical.
+
+The issue was fixed by using the same project import style consistently:
+
+from contracts.events import ...
+
+This preserved the production code and corrected the test import.
+
+After the fix, the focused contract + Parquet tests passed.
+
+Historical Parquet Compatibility
+
+Identified an important schema-evolution risk before implementation:
+
+new Parquet files contain sales_channel
+
+while historical Parquet files written before Sprint 10 do not contain that column at all.
+
+The Sprint 10 Definition of Done requires historical Parquet data to remain usable without deletion.
+
+Updated src/curated/dedup.py so DuckDB reads the Bronze Parquet dataset using:
+
+union_by_name = true
+
+This allows DuckDB to combine historical and newer Parquet files by column name.
+
+For a historical file where sales_channel does not exist, DuckDB exposes:
+
+sales_channel = NULL
+
+No historical Parquet deletion or rewrite is required.
+
+Added a focused test that deliberately writes:
+
+one historical Parquet file whose schema does not contain sales_channel
+
+
+
+one newer Parquet file whose schema does contain sales_channel
+
+Then verified that both are read together successfully through the curated layer.
+
+This satisfies the technical historical-data compatibility requirement without deleting data.
+
+Version-Aware Producer
+
+Updated src/producer/generator.py.
+
+Added:
+
+order_created_version
+
+with supported values:
+
+1
+
+2
+
+and default:
+
+1
+
+The default preserves all previous generator behavior unless version 2 is explicitly requested.
+
+For order_created_version=1, the generator creates the original OrderCreatedEvent.
+
+For order_created_version=2, the generator creates OrderCreatedEventV2 and deterministically chooses a sales_channel through the seeded Random instance.
+
+Unsupported generator versions are rejected with ValueError.
+
+Important design decision:
+
+Only order_created moved to v2 because only its contract changed.
+
+A valid lifecycle may therefore contain:
+
+order_created schema_version=2
+
+followed by payment_completed schema_version=1
+
+followed by order_shipped schema_version=1
+
+Schema versioning is treated as event-contract versioning, not a single global application version.
+
+Updated src/producer/app.py.
+
+Added a producer CLI option:
+
+--order-created-version
+
+Supported values:
+
+1
+
+2
+
+Default remains 1.
+
+This allows the real producer path to intentionally emit either supported order_created contract version without breaking old invocations.
+
+Added generator verification proving:
+
+v2 order_created events can be generated
+
+sales_channel contains one of the supported generated values
+
+unsupported requested versions are rejected
+
+Existing producer tests continued to pass.
+
+Consumer Behavior
+
+Inspected src/consumer/app.py and determined that no new production-code version routing was required.
+
+The consumer already validates incoming Kafka values through the shared event_adapter.
+
+Because event_adapter is now version-aware, the existing consumer flow automatically becomes:
+
+supported v1 -> accepted
+
+supported v2 -> accepted
+
+unsupported future version -> ValidationError
+
+The existing Sprint 6 ValidationError path already performs:
+
+ValidationError
+
+-> build DLQ record
+
+-> publish to orders.events.dlq.v1
+
+-> wait for confirmed DLQ delivery
+
+-> commit the source Kafka message
+
+Therefore no duplicate schema-version branching was added to the consumer.
+
+Consumer Schema-Evolution Tests
+
+Created tests/test_consumer_schema_evolution.py.
+
+Used focused fake Kafka Consumer/Producer objects rather than starting a real broker because the required behavior can be proven deterministically through unit/integration-style tests against the real consumer loop.
+
+Mixed v1/v2 Stream Test
+
+Generated one v1 order_created event and one v2 order_created event.
+
+Passed both through the real consumer processing path.
+
+Verified both events were accepted.
+
+Verified both reached the normalized batch.
+
+Verified:
+
+v1 sales_channel = NULL
+
+v2 sales_channel is preserved
+
+Verified the batch commit advances beyond both source offsets.
+
+Unsupported Future Version DLQ Test
+
+Created an otherwise valid order_created event and changed:
+
+schema_version = 3
+
+Verified the unsupported version did not reach Parquet publication.
+
+Verified it was published to:
+
+orders.events.dlq.v1
+
+Verified the DLQ record contains the original unsupported schema_version and source Kafka metadata.
+
+Verified the source Kafka message is committed only after the fake DLQ producer confirms delivery.
+
+This reuses and proves the existing Sprint 6 DLQ semantics rather than creating a new schema-specific error pipeline.
+
+Verification Strategy
+
+Did not repeat old Sprint 0–9 Kafka experiments.
+
+Used focused automated tests wherever they fully proved the Sprint 10 Definition of Done behavior.
+
+After the focused Sprint 10 tests passed, the full project test suite was run and reported green.
+
+The exact final total test count was not captured in the conversation output, so this report intentionally records the verified green full-suite result without inventing a count.
+
+Sprint 10 Technical Verification
+
+The following technical behavior is now verified:
+
+v1 contract still works
+
+v2 contract works
+
+validation is version-aware
+
+v2 sales_channel survives validation
+
+v1 normalizes sales_channel to NULL
+
+v2 preserves sales_channel through normalization and Parquet
+
+historical Parquet without sales_channel remains readable
+
+new Parquet with sales_channel is readable together with historical files
+
+Producer can intentionally emit order_created v1 or v2
+
+mixed v1/v2 consumer processing works
+
+unsupported future version is rejected
+
+unsupported future version goes through the existing DLQ flow
+
+source Kafka offset is committed after confirmed DLQ delivery
+
+full project test suite remains green
+
+Schema Registry Decision
+
+Schema Registry was intentionally not added.
+
+For the current project, versioned Pydantic contracts plus automated tests are sufficient because the system is small, controlled from one Python codebase, and has a limited number of producers and consumers.
+
+Schema Registry would become more justified in a larger system with conditions such as:
+
+many independently deployed producers and consumers
+
+multiple teams owning event contracts
+
+multiple implementation languages
+
+frequent schema evolution
+
+need for centralized compatibility enforcement
+
+need for centralized schema discovery or governance
+
+The key lesson is:
+
+schema_version=2 does not automatically imply that a Schema Registry is necessary.
+
+Scope Discipline
+
+Did not add Schema Registry.
+
+Did not add exactly-once semantics.
+
+Did not add Kafka transactions.
+
+Did not add S3.
+
+Did not add Iceberg or Delta Lake.
+
+Did not add Spark.
+
+Did not add dbt.
+
+Did not add Airflow.
+
+Did not add Kubernetes.
+
+Did not add cloud services.
+
+Did not add optimization or benchmarking work.
+
+Did not introduce unnecessary abstractions or refactors.
+
+Documentation Decision
+
+The Master Guide Sprint 10 Definition of Done includes explicit documentation of compatibility behavior.
+
+The learner decided to defer the full compatibility/project documentation to the final documentation sprint, where the entire project will be explained cohesively rather than creating a separate Sprint 10 documentation artifact now.
+
+Because this documentation requirement is intentionally deferred, Sprint 10 should not yet be recorded as fully COMPLETE AND VERIFIED against every literal Master Guide Definition of Done item.
+
+Current Sprint Result
+
+Sprint 10 — Schema Evolution is IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED.
+
+The implementation and required runtime behavior are complete and the full test suite is green.
+
+One Definition of Done documentation item remains intentionally deferred to the final documentation sprint:
+
+compatibility behavior documentation
+
+Therefore the accurate status is:
+
+Sprint 10 — IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED
+
+Full Master Guide DoD completion is pending final documentation.
+
+Current Project Status
+
+Sprint 0 — COMPLETE AND VERIFIED
+
+Sprint 1 — COMPLETE AND VERIFIED
+
+Sprint 2 — COMPLETE AND VERIFIED
+
+Sprint 3 — COMPLETE AND VERIFIED
+
+Sprint 4 — COMPLETE AND VERIFIED
+
+Sprint 5 — COMPLETE AND VERIFIED
+
+Sprint 6 — COMPLETE AND VERIFIED
+
+Sprint 7 — COMPLETE AND VERIFIED
+
+Sprint 8 — COMPLETE AND VERIFIED
+
+Sprint 9 — COMPLETE AND VERIFIED
+
+Sprint 10 — IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED
+
+Documentation DoD deferred to final documentation sprint
+
+Next Session
+
+Update PROJECT_STATE.md to record the Sprint 10 implementation accurately without falsely marking the deferred documentation requirement complete.
+
+Then reread PROJECT_MASTER_GUIDE.md and begin only the next planned sprint according to its exact scope and Definition of Done.
+
+Do not recreate the deferred Sprint 10 compatibility document unless the final documentation sprint or updated Master Guide requires it at that point.
+
+Preserve the current technical decisions:
+
+version-aware Pydantic contracts
+
+order_created v1 + v2 only where justified
+
+stable downstream schema through normalization
+
+historical Parquet compatibility through DuckDB union_by_name
+
+unsupported future versions through the existing DLQ path
+
+no Schema Registry by default

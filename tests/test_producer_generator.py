@@ -84,3 +84,36 @@ def test_different_seeds_do_not_reuse_order_ids():
     order_ids_b = {event.order_id for event in events_b}
 
     assert order_ids_a.isdisjoint(order_ids_b)
+
+
+def test_generator_can_generate_v2_order_created_events():
+    events = generate_events(
+        event_count=20,
+        seed=42,
+        order_created_version=2,
+    )
+
+    created_events = [
+        event
+        for event in events
+        if event.event_type == "order_created"
+    ]
+
+    assert created_events
+
+    for event in created_events:
+        assert event.schema_version == 2
+        assert event.payload.sales_channel in {
+            "web",
+            "mobile_app",
+            "partner",
+        }
+
+
+def test_unsupported_order_created_version_is_rejected():
+    with pytest.raises(ValueError):
+        generate_events(
+            event_count=20,
+            seed=42,
+            order_created_version=3,
+        )
