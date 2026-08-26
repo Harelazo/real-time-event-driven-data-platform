@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from random import Random
-from uuid import UUID
+from uuid import NAMESPACE_URL, uuid5
 
 from contracts.events import (
     OrderCreatedEvent,
@@ -14,6 +14,14 @@ from contracts.events import (
     OrderShippedPayload,
 )
 
+
+def _build_event_id(seed: int, event_number: int):
+    return uuid5(
+        NAMESPACE_URL,
+        f"project4:{seed}:{event_number}",
+    )
+
+
 def generate_events(event_count: int, seed: int):
     if event_count < 0:
         raise ValueError("event_count must be non-negative")
@@ -23,6 +31,7 @@ def generate_events(event_count: int, seed: int):
     events = []
     base_time = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
     order_number = 1
+
     while len(events) < event_count:
         order_id = f"order-{order_number:06d}"
         customer_id = f"customer-{order_number:06d}"
@@ -35,76 +44,107 @@ def generate_events(event_count: int, seed: int):
         occurred_at = base_time + timedelta(seconds=event_number - 1)
 
         created_event = OrderCreatedEvent(
-            event_id=UUID(int=event_number),
+            event_id=_build_event_id(
+                seed=seed,
+                event_number=event_number,
+            ),
             event_type="order_created",
             schema_version=1,
-            occurred_at= occurred_at,
-            order_id= order_id,
+            occurred_at=occurred_at,
+            order_id=order_id,
             payload=OrderCreatedPayload(
                 customer_id=customer_id,
-                amount= amount,
+                amount=amount,
                 currency="USD",
                 item_count=item_count,
             ),
         )
+
         events.append(created_event)
+
         if len(events) >= event_count:
             break
+
         event_number = len(events) + 1
+
         if rng.random() < 0.8:
-            payment_method=rng.choice(
-            ["credit_card", "paypal", "bank_transfer"]
-)
+            payment_method = rng.choice(
+                ["credit_card", "paypal", "bank_transfer"]
+            )
+
             payment_event = PaymentCompletedEvent(
-            event_id=UUID(int=event_number),
-            event_type="payment_completed",
-            schema_version=1,
-            occurred_at=base_time + timedelta(seconds=event_number - 1),
-            order_id=order_id,
-            payload=PaymentCompletedPayload(
-                payment_method=payment_method,
-                transaction_id=f"txn-{order_number:06d}",
-            ),
-        )
+                event_id=_build_event_id(
+                    seed=seed,
+                    event_number=event_number,
+                ),
+                event_type="payment_completed",
+                schema_version=1,
+                occurred_at=base_time + timedelta(
+                    seconds=event_number - 1
+                ),
+                order_id=order_id,
+                payload=PaymentCompletedPayload(
+                    payment_method=payment_method,
+                    transaction_id=f"txn-{order_number:06d}",
+                ),
+            )
 
             events.append(payment_event)
 
             if len(events) < event_count:
                 if rng.random() < 0.9:
                     event_number = len(events) + 1
-                    carrier=rng.choice(
-                    ["UPS", "FedEx", "DHL"]
-)
+
+                    carrier = rng.choice(
+                        ["UPS", "FedEx", "DHL"]
+                    )
+
                     shipped_event = OrderShippedEvent(
-                        event_id=UUID(int=event_number),
+                        event_id=_build_event_id(
+                            seed=seed,
+                            event_number=event_number,
+                        ),
                         event_type="order_shipped",
                         schema_version=1,
-                        occurred_at=base_time + timedelta(seconds=event_number - 1),
+                        occurred_at=base_time + timedelta(
+                            seconds=event_number - 1
+                        ),
                         order_id=order_id,
                         payload=OrderShippedPayload(
-                            carrier= carrier,
+                            carrier=carrier,
                             tracking_id=f"trk-{order_number:06d}",
                         ),
-        )
+                    )
+
                     events.append(shipped_event)
+
         else:
-            reason=rng.choice(
-                ["customer_request", "payment_issue", "out_of_stock"]
-)
+            reason = rng.choice(
+                [
+                    "customer_request",
+                    "payment_issue",
+                    "out_of_stock",
+                ]
+            )
+
             cancelled_event = OrderCancelledEvent(
-            event_id=UUID(int=event_number),
-            event_type="order_cancelled",
-            schema_version=1,
-            occurred_at=base_time + timedelta(seconds=event_number - 1),
-            order_id=order_id,
-            payload=OrderCancelledPayload(
-                reason=reason,
-            ),
-        )
+                event_id=_build_event_id(
+                    seed=seed,
+                    event_number=event_number,
+                ),
+                event_type="order_cancelled",
+                schema_version=1,
+                occurred_at=base_time + timedelta(
+                    seconds=event_number - 1
+                ),
+                order_id=order_id,
+                payload=OrderCancelledPayload(
+                    reason=reason,
+                ),
+            )
+
             events.append(cancelled_event)
 
         order_number += 1
-            
+
     return events
-
-

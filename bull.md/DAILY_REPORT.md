@@ -2285,3 +2285,672 @@ curated semantics
 Do not jump ahead to DuckDB analytics beyond what Sprint 8 explicitly requires for curated deduplication.
 
 Do not add Redis, Kafka transactions, distributed locks, exactly-once claims, or another database merely to hide duplicate raw data.
+2026-08-26 — Sprint 8
+
+Session Goal
+
+Inspect the actual updated repository first, reread the exact Sprint 8 scope and Definition of Done, then implement only Replay, Duplicate Delivery, and Deduplication without introducing exactly-once infrastructure or unrelated analytics work.
+
+Repository / Documentation Review
+
+Opened and inspected the uploaded full repository ZIP before proposing implementation.
+
+Read PROJECT_MASTER_GUIDE.md in full.
+
+Read LEARNING_PROFILE.md in full.
+
+Read PROJECT_STATE.md in full.
+
+Read DAILY_REPORT.md in full.
+
+Inspected the actual repository structure and the relevant implementation files, including:
+
+src/consumer/app.py
+
+src/consumer/batch.py
+
+src/storage/parquet_sink.py
+
+src/contracts/events.py
+
+src/producer/app.py
+
+src/producer/generator.py
+
+tests
+
+docker-compose.yml
+
+pyproject.toml
+
+Confirmed from PROJECT_STATE.md that Sprint 0 through Sprint 7 were COMPLETE AND VERIFIED and that the current step was Sprint 8 — Replay, Duplicate Delivery, and Deduplication.
+
+Confirmed the exact Sprint 8 Master Guide scope:
+
+producer dirty mode that can send the same logical event_id more than once
+
+failure injection after Parquet rename and before Kafka offset commit
+
+replay / duplicate raw rows under at-least-once delivery
+
+DuckDB curated deduplication based on event_id
+
+minimum duplicate metrics:
+
+raw_count
+
+unique_event_count
+
+duplicate_count
+
+verification that unique logical event IDs are preserved
+
+Confirmed the Sprint 8 architecture should continue to state:
+
+at-least-once
+
+plus downstream deduplication
+
+and must not claim exactly-once.
+
+Concepts Learned and Clarified
+
+Learned the distinction between logical event identity, Kafka record identity, and a stored Bronze occurrence.
+
+The simplified identity model is:
+
+event_id
+
+= logical event identity
+
+(topic, partition, offset)
+
+= Kafka record identity
+
+Parquet row
+
+= one captured processing / delivery occurrence in Bronze
+
+Clarified the difference between two important duplicate sources.
+
+Producer duplicate:
+
+the same logical event_id is intentionally sent more than once, producing separate Kafka records and normally separate Kafka offsets.
+
+Replay duplicate:
+
+the same Kafka record can be processed again because the record became durable downstream but its Kafka offset was not committed before a crash.
+
+Clarified that Bronze is simply the raw analytical storage layer under:
+
+data/bronze/order_events/
+
+Bronze intentionally preserves what was received / persisted and may therefore contain duplicate logical events.
+
+Clarified that Curated is the logical cleaned view used downstream. In Sprint 8 it is a DuckDB view rather than a new materialized Parquet directory.
+
+Clarified that deduplication is not the same as taking the latest state of an entity.
+
+For this event model, a real business change should normally create a new logical event with a new event_id.
+
+A later occurrence of the same event_id is treated as another delivery / replay of the same logical event, not an UPDATE to the original event.
+
+Therefore the curated view keeps one deterministic occurrence per event_id rather than applying a generic latest-record-wins rule.
+
+Also clarified the current pipeline components in simple terms:
+
+Kafka
+
+= transport / retained event log
+
+MicroBatch
+
+= temporary in-memory grouping before durable publication
+
+Parquet
+
+= persistent analytical file format on disk
+
+The simplified current flow is:
+
+Producer
+
+-> Kafka
+
+-> Consumer
+
+-> validation
+
+-> MicroBatch
+
+-> Parquet / Bronze
+
+-> DuckDB / Curated deduplication
+
+-> future analytics
+
+RED FLAG — event_id Semantics
+
+Found a real correctness issue before implementing deduplication.
+
+The existing deterministic generator created event IDs using only:
+
+UUID(int=event_number)
+
+This meant different generator runs with different seeds could reuse the same event_id for different logical events simply because the events had the same position within their respective runs.
+
+A direct comparison showed that separate seeded runs could therefore contain matching event IDs even when the logical event contents differed.
+
+This was acceptable enough for earlier demonstrations where Kafka partition + offset was used to identify replayed Kafka records, but it became a blocking correctness issue in Sprint 8 because event_id is now the canonical deduplication key.
+
+Fixed the event identity semantics in:
+
+src/producer/generator.py
+
+Added a deterministic UUID5-based event ID derived from:
+
+seed
+
+event_number
+
+The intended semantics are now:
+
+same seed + same generated event position
+
+-> same deterministic event_id
+
+different seed / different generated logical dataset
+
+-> different event_id namespace values
+
+intentional producer duplicate
+
+-> explicitly reuse the exact same event object and event_id
+
+Avoided uuid4 because it would break deterministic generator behavior.
+
+Updated generator tests so different seeds are verified not to reuse event IDs in the tested datasets.
+
+Producer Dirty Mode
+
+Updated:
+
+src/producer/app.py
+
+Added a small delivery-preparation helper that keeps logical event generation separate from delivery behavior.
+
+The generator continues to represent logical events.
+
+The producer can now intentionally duplicate the first generated event using:
+
+--duplicate-first-event
+
+Example semantics:
+
+5 generated logical events
+
+-> 6 Kafka deliveries
+
+-> 5 unique event_ids
+
+This keeps the duplicate as a transport / delivery behavior rather than pretending that two separate logical events occurred.
+
+Added:
+
+tests/test_producer_app.py
+
+The producer dirty-mode test verifies:
+
+5 generated events remain 5 logical events
+
+delivery list grows to 6 records
+
+the duplicated records share the same event_id
+
+unique event_id count remains 5
+
+Producer Duplicate Integration Verification
+
+Started Kafka after initially observing localhost:9092 connection-refused errors while the broker was not running.
+
+Then ran a focused real integration verification with:
+
+consumer client id:
+
+sprint8-duplicate-consumer
+
+consumer group:
+
+sprint8-producer-duplicate-verification
+
+The dirty producer was run with:
+
+5 generated events
+
+seed 808
+
+generation rate 0
+
+--duplicate-first-event
+
+Producer result:
+
+Dirty mode enabled: duplicating event_id=ef70f5fd-1add-5b5a-b388-a08956c16075
+
+Successfully delivered 6 events
+
+The consumer received six Kafka records and published one six-row Parquet batch.
+
+The duplicated logical event appeared as two distinct Kafka records in the same Kafka partition:
+
+partition 2 offset 22
+
+event_id=ef70f5fd-1add-5b5a-b388-a08956c16075
+
+partition 2 offset 23
+
+event_id=ef70f5fd-1add-5b5a-b388-a08956c16075
+
+The consumer durable flush reported:
+
+records=6
+
+files=1
+
+and committed the safe next offsets after publication.
+
+The resulting Parquet file was read back with PyArrow.
+
+Observed metrics:
+
+raw_count=6
+
+unique_event_count=5
+
+duplicate_count=1
+
+This directly proved the producer-duplicate case:
+
+5 logical events
+
+-> 6 Kafka records
+
+-> 6 Bronze rows
+
+-> 5 unique event IDs
+
+-> 1 intentional duplicate
+
+Replay Failure Boundary
+
+Inspected the existing Sprint 7 flush ordering in:
+
+src/consumer/app.py
+
+The existing safe order was already:
+
+publish_rows()
+
+-> Kafka commit
+
+-> batch.clear()
+
+The older crash hooks were not sufficient for the Sprint 8 failure scenario:
+
+--crash-before-processing
+
+fails before processing / publication
+
+--crash-after-processing
+
+fails after adding the row to memory but before durable Parquet publication
+
+--crash-after-commit
+
+fails after the Kafka offset is already safe
+
+Added a new precise failure-injection flag:
+
+--crash-after-publish-before-commit
+
+The new failure point is intentionally:
+
+publish_rows(rows)
+
+-> Parquet is durable
+
+-> injected crash
+
+-> Kafka commit is not reached
+
+-> batch.clear() is not reached
+
+This creates exactly the at-least-once replay window required by Sprint 8.
+
+Added an automated failure-boundary test in:
+
+tests/test_parquet_sink.py
+
+The test verifies all three required facts:
+
+Parquet publication was invoked successfully
+
+Kafka commit was not called
+
+the pending batch was not cleared
+
+A separate manual replay integration experiment was intentionally not repeated merely to inspect terminal output.
+
+Replay itself had already been demonstrated in the earlier consumer-delivery work, and Sprint 8 now adds the exact required durable-publication-before-commit failure boundary under automated test.
+
+The curated test described below also explicitly includes the replay-duplicate shape where the same logical event has the same Kafka partition and offset but a later ingestion occurrence.
+
+Curated Deduplication
+
+Added:
+
+src/curated/dedup.py
+
+The Sprint 8 Master Guide specifically requires DuckDB to expose a deduplicated view; it does not require materializing a new curated Parquet dataset at this stage.
+
+Implemented a Bronze DuckDB view over the existing Parquet files.
+
+Implemented a curated_order_events DuckDB view that groups occurrences by:
+
+event_id
+
+and retains one deterministic occurrence per logical event.
+
+Deduplication uses a ROW_NUMBER window function rather than SELECT DISTINCT.
+
+This matters because replayed occurrences can contain the same logical event_id and Kafka metadata but have a different ingested_at value, meaning the physical rows are not byte-for-byte identical.
+
+The curated logic therefore performs semantic deduplication by logical event identity rather than whole-row equality.
+
+The deterministic ordering was refined during discussion to express the intended semantics clearly:
+
+ORDER BY
+
+ingested_at,
+
+kafka_partition,
+
+kafka_offset
+
+This means the curated view keeps the first observed Bronze occurrence for each logical event_id, with Kafka metadata providing deterministic tie-breaking if needed.
+
+This was chosen instead of latest-record-wins because another occurrence of the same event_id represents another delivery of the same logical event, not a newer business-state update.
+
+If the same event_id were ever associated with meaningfully conflicting business payloads, that would be a data-quality / identity problem rather than a reason to silently prefer the latest occurrence. Detecting conflicting duplicates is outside the required Sprint 8 scope.
+
+Duplicate Metrics
+
+Implemented the minimum Master Guide metrics in the curated module:
+
+raw_count
+
+unique_event_count
+
+duplicate_count
+
+The relationship is:
+
+duplicate_count = raw_count - unique_event_count
+
+Added:
+
+tests/test_curated_dedup.py
+
+The curated test constructs a focused scenario containing:
+
+one producer duplicate
+
+same logical event_id with different Kafka offsets
+
+one replay-style duplicate
+
+same logical event_id with the same Kafka partition and offset but a later ingested_at
+
+one additional unique event
+
+The test therefore creates:
+
+5 Bronze rows
+
+3 unique logical event IDs
+
+2 duplicate occurrences
+
+It verifies the exact metrics:
+
+raw_count=5
+
+unique_event_count=3
+
+duplicate_count=2
+
+It then verifies that curated_order_events contains exactly three rows — one per event_id.
+
+The no-data-loss check compares the complete set of expected unique logical event IDs to the IDs present in the curated view.
+
+This proves that deduplication removed duplicate occurrences without losing any unique logical event in the tested scenario.
+
+DuckDB / pytz Dependency Adjustment
+
+The first curated test execution reached the DuckDB result-fetch stage but failed when converting timezone-aware timestamps back into Python because pytz was not installed.
+
+Observed error:
+
+Required module 'pytz' failed to import
+
+ModuleNotFoundError: No module named 'pytz'
+
+Installed pytz and added it to pyproject.toml dependencies so the environment requirement is explicit and reproducible.
+
+After this dependency fix and the deduplication ordering refinement, the full test suite passed.
+
+Verification
+
+Ran the repository-compatible full test command throughout the sprint:
+
+PYTHONPATH=src python -m pytest -q
+
+Intermediate progression:
+
+22 passed at the end of Sprint 7
+
+23 passed after the event_id correctness test
+
+24 passed after the producer dirty-mode test
+
+25 passed after the replay failure-boundary test
+
+26 passed after the curated deduplication test and pytz dependency fix
+
+Final result:
+
+26 passed
+
+Sprint 8 Definition of Done Verification
+
+Bronze can contain duplicates intentionally.
+
+Verified directly with the producer dirty-mode integration run:
+
+raw_count=6
+
+unique_event_count=5
+
+duplicate_count=1
+
+Producer can send the same logical event_id more than once.
+
+Verified by test and by the real Kafka / Parquet integration run.
+
+The required replay failure boundary exists after durable Parquet publication and before Kafka offset commit.
+
+Verified by automated failure-semantics testing.
+
+At-least-once replay remains possible because an uncommitted Kafka source position can be delivered again after restart.
+
+The curated layer exposes one logical event per event_id.
+
+Verified with DuckDB tests containing both producer-duplicate and replay-duplicate shapes.
+
+The curated scenario preserves all unique logical event IDs.
+
+Verified by comparing the expected unique event ID set with the curated result set.
+
+The minimum duplicate metrics exist and are tested:
+
+raw_count
+
+unique_event_count
+
+duplicate_count
+
+The documented system semantics are explicitly:
+
+at-least-once ingestion
+
+plus downstream deduplication
+
+The project does not claim exactly-once semantics.
+
+Scope Discipline
+
+Did not add Redis deduplication state.
+
+Did not add Kafka transactions.
+
+Did not add distributed locks.
+
+Did not add a new database solely for deduplication.
+
+Did not add Schema Registry.
+
+Did not add S3 / object storage.
+
+Did not add Iceberg or Delta Lake.
+
+Did not add Kubernetes or cloud services.
+
+Did not add a compaction service.
+
+Did not begin the broader Sprint 9 analytics capabilities.
+
+Did not perform an import/package refactor merely for cleanup.
+
+Learning Summary
+
+Sprint 8 changed duplicates from an accidental failure mode into an intentional, measurable, and explainable platform behavior.
+
+The simple model is now:
+
+Producer
+
+-> Kafka
+
+-> Consumer
+
+-> MicroBatch
+
+-> Parquet / Bronze
+
+-> DuckDB / Curated
+
+Bronze means:
+
+store the occurrences that were actually persisted, even when a logical event appears more than once.
+
+Curated means:
+
+present one logical event per event_id to downstream analytical consumers.
+
+The most important delivery lesson is:
+
+at-least-once does not mean data loss, but it can mean duplicates.
+
+The platform therefore does not try to hide that fact or claim exactly-once behavior.
+
+Instead it keeps faithful raw data and applies explicit downstream deduplication before analytics.
+
+The most important identity lesson is:
+
+event_id
+
+identifies the logical event
+
+while Kafka partition + offset
+
+identifies a specific Kafka record.
+
+The most important storage lesson reinforced during the sprint is:
+
+Kafka
+
+= transport / retained log
+
+MicroBatch
+
+= temporary grouping in memory
+
+Parquet
+
+= persistent analytical storage
+
+Sprint Result
+
+Sprint 8 — Replay, Duplicate Delivery, and Deduplication is COMPLETE and VERIFIED.
+
+The full project test suite currently passes with:
+
+26 passed
+
+using:
+
+PYTHONPATH=src python -m pytest -q
+
+Current Project Status
+
+Sprint 0 — COMPLETE AND VERIFIED
+
+Sprint 1 — COMPLETE AND VERIFIED
+
+Sprint 2 — COMPLETE AND VERIFIED
+
+Sprint 3 — COMPLETE AND VERIFIED
+
+Sprint 4 — COMPLETE AND VERIFIED
+
+Sprint 5 — COMPLETE AND VERIFIED
+
+Sprint 6 — COMPLETE AND VERIFIED
+
+Sprint 7 — COMPLETE AND VERIFIED
+
+Sprint 8 — COMPLETE AND VERIFIED
+
+Next Session
+
+Update PROJECT_STATE.md so Sprint 8 is officially recorded as COMPLETE AND VERIFIED and the current step advances to Sprint 9.
+
+Then begin Sprint 9 — DuckDB Analytics only after rereading its exact scope and Definition of Done from PROJECT_MASTER_GUIDE.md.
+
+Sprint 9 should build on the curated deduplicated event view rather than querying duplicate-prone Bronze rows for business metrics.
+
+Start Sprint 9 with the required concepts before implementation:
+
+querying Parquet directly
+
+partition discovery
+
+partition pruning
+
+curated views
+
+event-lifecycle reconstruction
+
+window functions on events
+
+Do not turn Sprint 9 into a dashboard, BI platform, new database server, or complex dimensional warehouse.

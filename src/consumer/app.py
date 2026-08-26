@@ -105,6 +105,7 @@ def publish_to_dlq(producer, dlq_record):
 def flush_batch(
     consumer: Consumer,
     batch: MicroBatch,
+    crash_after_publish_before_commit: bool = False,
 ) -> bool:
     if batch.is_empty():
         return False
@@ -113,6 +114,11 @@ def flush_batch(
     next_offsets = batch.next_offsets()
 
     published_files = publish_rows(rows)
+
+    if crash_after_publish_before_commit:
+        raise RuntimeError(
+            "Crash after Parquet publish and before Kafka commit"
+        )
 
     offsets_to_commit = [
         TopicPartition(
@@ -152,6 +158,7 @@ def run_consumer(
     crash_after_processing: bool,
     crash_before_processing: bool,
     crash_after_commit: bool,
+    crash_after_publish_before_commit: bool,
 ):
     consumer = Consumer({
         "bootstrap.servers": "localhost:9092",
@@ -175,9 +182,13 @@ def run_consumer(
     def handle_revoke(consumer, partitions):
         if not shutting_down and not batch.is_empty():
             print("Rebalance detected: flushing pending batch")
+
             flush_batch(
                 consumer,
                 batch,
+                crash_after_publish_before_commit=(
+                    crash_after_publish_before_commit
+                ),
             )
 
         on_revoke(
@@ -202,6 +213,9 @@ def run_consumer(
                     committed = flush_batch(
                         consumer,
                         batch,
+                        crash_after_publish_before_commit=(
+                            crash_after_publish_before_commit
+                        ),
                     )
 
                     if committed and crash_after_commit:
@@ -227,6 +241,9 @@ def run_consumer(
                     committed = flush_batch(
                         consumer,
                         batch,
+                        crash_after_publish_before_commit=(
+                            crash_after_publish_before_commit
+                        ),
                     )
 
                     if committed and crash_after_commit:
@@ -280,6 +297,9 @@ def run_consumer(
                 committed = flush_batch(
                     consumer,
                     batch,
+                    crash_after_publish_before_commit=(
+                        crash_after_publish_before_commit
+                    ),
                 )
 
                 if committed and crash_after_commit:
@@ -324,6 +344,11 @@ if __name__ == "__main__":
         action="store_true",
     )
 
+    parser.add_argument(
+        "--crash-after-publish-before-commit",
+        action="store_true",
+    )
+
     args = parser.parse_args()
 
     run_consumer(
@@ -332,4 +357,7 @@ if __name__ == "__main__":
         crash_after_processing=args.crash_after_processing,
         crash_before_processing=args.crash_before_processing,
         crash_after_commit=args.crash_after_commit,
+        crash_after_publish_before_commit=(
+            args.crash_after_publish_before_commit
+        ),
     )

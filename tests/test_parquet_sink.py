@@ -243,3 +243,54 @@ def test_write_failure_does_not_commit_source_offsets(
 
     assert consumer.commit_called is False
     assert batch.is_empty() is False
+
+
+
+def test_crash_after_publish_does_not_commit_source_offsets(
+    monkeypatch,
+):
+    batch = MicroBatch(
+        max_records=100,
+        max_wait_seconds=60,
+    )
+
+    batch.add(
+        make_row(offset=30),
+        topic="orders.events.v1",
+        partition=0,
+        offset=30,
+    )
+
+    consumer = FakeConsumer()
+
+    publish_called = False
+
+    def successful_publish(rows):
+        nonlocal publish_called
+
+        publish_called = True
+
+        return ["published.parquet"]
+
+    monkeypatch.setitem(
+        flush_batch.__globals__,
+        "publish_rows",
+        successful_publish,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match=(
+            "Crash after Parquet publish "
+            "and before Kafka commit"
+        ),
+    ):
+        flush_batch(
+            consumer,
+            batch,
+            crash_after_publish_before_commit=True,
+        )
+
+    assert publish_called is True
+    assert consumer.commit_called is False
+    assert batch.is_empty() is False

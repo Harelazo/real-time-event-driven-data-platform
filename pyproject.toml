@@ -7,6 +7,7 @@ dependencies = [
     "pydantic==2.13.4",
     "pyarrow==25.0.0",
     "duckdb==1.5.5",
+    "pytz",
 ]
 
 [project.optional-dependencies]

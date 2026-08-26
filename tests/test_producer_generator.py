@@ -1,7 +1,9 @@
-#    python -m pytest -v tests/test_producer_generator.py
+# python -m pytest -v tests/test_producer_generator.py
+
+import pytest
 
 from src.producer.generator import generate_events
-import pytest
+
 
 def test_same_seed_produces_same_events():
     events_a = generate_events(event_count=20, seed=42)
@@ -14,10 +16,24 @@ def test_generator_returns_requested_event_count():
     events = generate_events(event_count=20, seed=42)
 
     assert len(events) == 20
+
+
 def test_different_seed_changes_event_sequence():
     events_a = generate_events(event_count=20, seed=42)
     events_b = generate_events(event_count=20, seed=99)
+
     assert events_a != events_b
+
+
+def test_different_seeds_do_not_reuse_event_ids():
+    events_a = generate_events(event_count=20, seed=42)
+    events_b = generate_events(event_count=20, seed=99)
+
+    event_ids_a = {event.event_id for event in events_a}
+    event_ids_b = {event.event_id for event in events_b}
+
+    assert event_ids_a.isdisjoint(event_ids_b)
+
 
 def test_generated_order_lifecycles_are_coherent():
     events = generate_events(event_count=100, seed=42)
@@ -25,7 +41,10 @@ def test_generated_order_lifecycles_are_coherent():
     events_by_order = {}
 
     for event in events:
-        events_by_order.setdefault(event.order_id, []).append(event.event_type)
+        events_by_order.setdefault(
+            event.order_id,
+            [],
+        ).append(event.event_type)
 
     for lifecycle in events_by_order.values():
         assert lifecycle[0] == "order_created"
@@ -33,7 +52,10 @@ def test_generated_order_lifecycles_are_coherent():
         if len(lifecycle) == 1:
             continue
 
-        assert lifecycle[1] in {"payment_completed", "order_cancelled"}
+        assert lifecycle[1] in {
+            "payment_completed",
+            "order_cancelled",
+        }
 
         if lifecycle[1] == "order_cancelled":
             assert len(lifecycle) == 2
@@ -45,7 +67,10 @@ def test_generated_order_lifecycles_are_coherent():
                 "order_shipped",
             ]
 
-def test_negative_event_count_is_rejected():
 
+def test_negative_event_count_is_rejected():
     with pytest.raises(ValueError):
-        generate_events(event_count=-1, seed=42)
+        generate_events(
+            event_count=-1,
+            seed=42,
+        )
