@@ -14,6 +14,8 @@ from contracts.events import (
     OrderShippedPayload,
 )
 
+def _build_order_id(seed: int, order_number: int) -> str:
+    return f"order-{seed}-{order_number:06d}"
 
 def _build_event_id(seed: int, event_number: int):
     return uuid5(
@@ -33,7 +35,10 @@ def generate_events(event_count: int, seed: int):
     order_number = 1
 
     while len(events) < event_count:
-        order_id = f"order-{order_number:06d}"
+        order_id = _build_order_id(
+            seed=seed,
+            order_number=order_number,
+        )
         customer_id = f"customer-{order_number:06d}"
         item_count = rng.randint(1, 5)
 

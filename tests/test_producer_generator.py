@@ -74,3 +74,13 @@ def test_negative_event_count_is_rejected():
             event_count=-1,
             seed=42,
         )
+
+
+def test_different_seeds_do_not_reuse_order_ids():
+    events_a = generate_events(event_count=20, seed=42)
+    events_b = generate_events(event_count=20, seed=99)
+
+    order_ids_a = {event.order_id for event in events_a}
+    order_ids_b = {event.order_id for event in events_b}
+
+    assert order_ids_a.isdisjoint(order_ids_b)

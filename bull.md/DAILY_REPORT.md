@@ -2954,3 +2954,778 @@ event-lifecycle reconstruction
 window functions on events
 
 Do not turn Sprint 9 into a dashboard, BI platform, new database server, or complex dimensional warehouse.
+2026-08-26 — Sprint 9
+
+Session Goal
+
+Inspect the actual updated repository, reread the exact Sprint 9 scope and Definition of Done from PROJECT_MASTER_GUIDE.md, then implement and verify DuckDB analytics over the existing Bronze / Curated architecture without expanding into a dashboard, BI platform, or new database server.
+
+Repository Inspection Before Implementation
+
+Opened and inspected the uploaded full repository ZIP before proposing Sprint 9 changes.
+
+Read in full:
+
+PROJECT_MASTER_GUIDE.md
+
+LEARNING_PROFILE.md
+
+PROJECT_STATE.md
+
+DAILY_REPORT.md
+
+Inspected the actual repository structure and the relevant implementation, especially:
+
+src/curated/dedup.py
+
+src/storage/parquet_sink.py
+
+src/consumer/app.py
+
+src/consumer/batch.py
+
+src/contracts/events.py
+
+src/producer/generator.py
+
+src/producer/app.py
+
+tests/
+
+pyproject.toml
+
+docker-compose.yml
+
+Confirmed from the repository and project state that Sprint 0 through Sprint 8 were COMPLETE and VERIFIED before Sprint 9 began.
+
+Confirmed the last verified full-suite result before Sprint 9 was:
+
+PYTHONPATH=src python -m pytest -q
+
+26 passed
+
+Sprint 9 Scope Confirmed from the Master Guide
+
+Objective:
+
+Prove the event stream creates a useful data product and learn query-on-files without repeating the PostgreSQL warehouse architecture.
+
+Required learning topics:
+
+querying Parquet directly
+
+partition discovery
+
+partition pruning
+
+curated views
+
+event-lifecycle reconstruction
+
+window functions on events
+
+Required implementation:
+
+version-controlled SQL
+
+deduplicated event view
+
+order lifecycle reconstruction
+
+meaningful metrics
+
+anomaly queries
+
+Minimum target:
+
+At least five analytical capabilities with actual business meaning.
+
+Required verification:
+
+deterministic seed dataset
+
+known-answer analytics tests
+
+mixed Parquet files / partitions
+
+queries operate on fresh regenerated data
+
+Definition of Done:
+
+At least five meaningful analytics exist.
+
+No new database server is required.
+
+Queries are documented in the demo.
+
+Existing Bronze / Curated Model Confirmed
+
+Confirmed that Bronze remains the faithful Parquet storage layer and may intentionally contain duplicate occurrences under at-least-once ingestion semantics.
+
+Confirmed the Bronze layout is partitioned by event date using directories shaped like:
+
+data/bronze/order_events/event_date=YYYY-MM-DD/*.parquet
+
+Confirmed that src/curated/dedup.py already provides:
+
+bronze_order_events
+
+curated_order_events
+
+Confirmed curated deduplication is based on event_id and keeps one logical event per event_id.
+
+Confirmed the retained occurrence is selected deterministically by:
+
+ingested_at
+
+then Kafka partition
+
+then Kafka offset
+
+Confirmed duplicate metrics already exist:
+
+raw_count
+
+unique_event_count
+
+duplicate_count
+
+Important Correctness Red Flag Found Before Lifecycle Analytics
+
+Found that Sprint 8 had correctly made event_id deterministic and seed-aware, but generated order_id values still restarted from order-000001 for every seed.
+
+This meant two logically different generated datasets could contain different orders with the same order_id.
+
+That was not a deduplication problem because deduplication uses event_id, but it would become a correctness problem in Sprint 9 because lifecycle reconstruction groups events by order_id.
+
+Example problem:
+
+seed 42 -> order-000001
+
+seed 99 -> order-000001
+
+Those are different logical orders and must not be reconstructed as one lifecycle when multiple generated runs coexist in Bronze.
+
+Correctness Fix Implemented
+
+Changed generated order identity so the seed participates in order_id.
+
+The resulting shape is now like:
+
+order-17-000001
+
+order-42-000001
+
+order-99-000001
+
+This preserves both required properties:
+
+same seed + same logical order -> same deterministic order_id
+
+different seeds -> different order_ids
+
+Added a generator test proving order IDs from different seeds are disjoint.
+
+Verification after the identity fix:
+
+27 passed
+
+Concepts Learned and Clarified
+
+Querying Parquet Directly
+
+Learned that DuckDB can query Parquet files directly without first importing them into a separate database server.
+
+The practical model is:
+
+Parquet files
+
+-> DuckDB
+
+-> SQL
+
+The project therefore does not need PostgreSQL or another analytical server for Sprint 9.
+
+Clarified the roles:
+
+Parquet = where the analytical data lives
+
+DuckDB = SQL query engine over the files
+
+View = a reusable semantic layer over the data
+
+Partition Discovery
+
+Learned that the Bronze layout uses Hive-style date partitions:
+
+event_date=2026-01-01
+
+event_date=2026-01-02
+
+DuckDB can discover the partition value from the directory structure and expose event_date as part of the queryable dataset.
+
+Partition Pruning
+
+Learned that when a query filters on the partition key, for example:
+
+WHERE event_date = DATE '2026-01-02'
+
+DuckDB can avoid reading unrelated date partitions.
+
+Clarified that Parquet partitioning is different from Kafka partitioning.
+
+Kafka partitions organize records inside a Kafka topic and affect ordering / consumer parallelism.
+
+Parquet partitions organize stored analytical files and allow selective file scanning.
+
+Order Lifecycle Reconstruction
+
+Learned the difference between event-oriented data and entity-oriented analytical data.
+
+Curated events answer:
+
+what happened?
+
+The lifecycle view answers:
+
+what is the reconstructed story of one order?
+
+Built one logical row per order with lifecycle timestamps such as:
+
+created_at
+
+paid_at
+
+cancelled_at
+
+shipped_at
+
+Learned conditional aggregation using SQL FILTER clauses.
+
+Learned why MIN(occurred_at) is used to select the first observed lifecycle timestamp for a stage while separate event counters preserve anomaly visibility.
+
+Added lifecycle-stage counters:
+
+created_event_count
+
+payment_event_count
+
+cancelled_event_count
+
+shipped_event_count
+
+The timestamps answer:
+
+when did the stage happen?
+
+The counters answer:
+
+how many times did the stage happen?
+
+This prevents duplicate business-stage anomalies from being silently hidden by aggregation.
+
+Meaningful Business Metrics
+
+Built order-level analytics over order_lifecycle instead of directly over duplicate-prone Bronze rows.
+
+Implemented metrics including:
+
+total orders
+
+paid orders
+
+cancelled orders
+
+shipped orders
+
+payment completion rate
+
+cancellation rate
+
+average creation-to-payment latency in seconds
+
+average creation-to-shipment latency in seconds
+
+Learned why entity-level analytics should operate on reconstructed orders rather than counting event rows directly.
+
+Learned NULL-aware lifecycle logic:
+
+paid_at IS NOT NULL -> payment happened
+
+cancelled_at IS NOT NULL -> cancellation happened
+
+shipped_at IS NOT NULL -> shipment happened
+
+Learned safe rate calculation using a floating-point cast and NULLIF to avoid division-by-zero problems on an empty dataset.
+
+Window Functions on Events
+
+Learned the main conceptual difference between GROUP BY and a window function.
+
+GROUP BY collapses multiple rows into aggregated rows.
+
+A window function computes information across related rows while preserving the individual rows.
+
+Implemented ROW_NUMBER() over each order lifecycle to assign an event_position.
+
+The sequence is partitioned by order_id and ordered primarily by occurred_at, with ingestion and Kafka metadata as deterministic tie breakers.
+
+Example:
+
+order_created -> event_position 1
+
+payment_completed -> event_position 2
+
+order_shipped -> event_position 3
+
+Anomaly Detection
+
+Built anomaly queries to identify invalid or suspicious lifecycle sequences rather than automatically rewriting or deleting the source data.
+
+Implemented detection for cases including:
+
+first event is not order_created
+
+shipment without a prior payment
+
+shipment after cancellation
+
+Clarified the data-quality model:
+
+Bronze = what was actually persisted
+
+Curated = one logical event per event_id
+
+Anomaly query = which logical event sequences look suspicious or invalid
+
+The system currently identifies and exposes anomalies; it does not automatically repair them.
+
+Version-Controlled SQL Added
+
+Created:
+
+sql/order_lifecycle.sql
+
+Purpose:
+
+Reconstruct one analytical lifecycle row per order from curated_order_events.
+
+Created:
+
+sql/order_metrics.sql
+
+Purpose:
+
+Expose order counts, business rates, and lifecycle latency metrics.
+
+Created:
+
+sql/order_event_sequence.sql
+
+Purpose:
+
+Use ROW_NUMBER() to assign a deterministic event position inside each order lifecycle.
+
+Created:
+
+sql/order_anomalies.sql
+
+Purpose:
+
+Expose suspicious lifecycle sequences as explicit anomaly types.
+
+Created:
+
+sql/demo_queries.sql
+
+Purpose:
+
+Document and demonstrate the main analytical capabilities of Sprint 9 without adding a dashboard or separate UI layer.
+
+Demo Queries
+
+The demo SQL now covers:
+
+raw records vs unique logical events
+
+unique events by event type
+
+order lifecycle status counts
+
+payment completion rate
+
+cancellation rate
+
+creation-to-payment latency
+
+creation-to-shipment latency
+
+lifecycle anomalies
+
+partition-filtered analytics by event_date
+
+Clarified that the SQL demo is the analytical engine / demonstration layer for Sprint 9.
+
+An optional interactive menu or CLI could be considered later during final project polish if it meaningfully improves portfolio presentation, but it is not part of the Sprint 9 Definition of Done and should not turn the project into another CLI-focused project.
+
+Analytics Tests Added
+
+Created tests/test_analytics.py.
+
+Known-Answer Lifecycle Test
+
+Generated a deterministic dataset using:
+
+seed=17
+
+event_count=10
+
+The known lifecycle structure is:
+
+Order 1: created -> cancelled
+
+Order 2: created -> paid -> shipped
+
+Order 3: created -> paid -> shipped
+
+Order 4: created -> cancelled
+
+Verified order_lifecycle reconstructs exactly four orders with the expected lifecycle timestamps and stage counts.
+
+Verification result after lifecycle reconstruction:
+
+28 passed
+
+Known-Answer Metrics Verification
+
+Using the same deterministic dataset, verified the expected business results:
+
+total_orders = 4
+
+paid_orders = 2
+
+cancelled_orders = 2
+
+shipped_orders = 2
+
+payment_completion_rate = 0.5
+
+cancellation_rate = 0.5
+
+avg_creation_to_payment_seconds = 1.0
+
+avg_creation_to_shipment_seconds = 2.0
+
+The metrics verification was added to the existing lifecycle test, so the total test-function count remained unchanged at that step.
+
+Anomaly Verification
+
+Verified that the valid deterministic seed dataset produces zero lifecycle anomalies.
+
+Added a separate known-answer anomaly test containing an intentionally invalid order lifecycle:
+
+order_created
+
+-> order_shipped
+
+with no prior payment_completed event.
+
+Verified the query returns exactly:
+
+shipment_without_prior_payment
+
+Verification result after the anomaly test:
+
+29 passed
+
+Mixed Parquet Partition Verification
+
+Added a test that generates events across two event dates and publishes them into two Bronze partition directories:
+
+event_date=2026-01-01
+
+event_date=2026-01-02
+
+Verified that DuckDB reads both date partitions as one analytical dataset.
+
+Verified the total curated row count across both partitions.
+
+Verified that filtering by:
+
+WHERE event_date = DATE '2026-01-02'
+
+returns only the expected rows for the second date.
+
+This satisfies the Sprint 9 mixed Parquet files / partitions verification requirement without adding unnecessary performance benchmarking.
+
+Verification result after the mixed-partition test:
+
+30 passed
+
+Fresh Regenerated Data / Demo Verification
+
+Added a final test that starts from a fresh tmp_path dataset rather than relying on existing repository data.
+
+The test performs the full analytical build sequence:
+
+deterministic event generation
+
+-> fresh Parquet publication
+
+-> Bronze / Curated views
+
+-> order lifecycle view
+
+-> order metrics view
+
+-> event sequence view
+
+-> anomaly view
+
+-> demo_queries.sql execution
+
+Verified that all demo queries execute successfully on regenerated data.
+
+This proves the analytics demo does not accidentally depend on stale manually-created Parquet files from previous runs.
+
+Final Verification
+
+Ran:
+
+PYTHONPATH=src python -m pytest -q
+
+Final result:
+
+31 passed
+
+Sprint 9 Definition of Done Verification
+
+At least five meaningful analytics exist.
+
+Satisfied.
+
+The project now exposes more than the minimum target, including:
+
+raw vs unique event counts
+
+events by type
+
+total orders
+
+paid orders
+
+cancelled orders
+
+shipped orders
+
+payment completion rate
+
+cancellation rate
+
+creation-to-payment latency
+
+creation-to-shipment latency
+
+anomaly detection
+
+No new database server is required.
+
+Satisfied.
+
+DuckDB queries the Parquet-based analytical data directly.
+
+No PostgreSQL, warehouse server, BI service, or new database infrastructure was introduced.
+
+Queries are documented in the demo.
+
+Satisfied.
+
+sql/demo_queries.sql documents the main analytical capabilities.
+
+Required Verification Coverage
+
+Deterministic seed dataset:
+
+Satisfied with seed=17 known-answer analytics.
+
+Known-answer analytics tests:
+
+Satisfied for lifecycle reconstruction, metrics, and anomaly detection.
+
+Mixed Parquet files / partitions:
+
+Satisfied with the two-date partition test.
+
+Queries operate on fresh regenerated data:
+
+Satisfied with the final tmp_path demo execution test.
+
+Scope Discipline
+
+Did not add a dashboard.
+
+Did not add a BI platform.
+
+Did not add a new database server.
+
+Did not build a complex dimensional warehouse.
+
+Did not add Spark.
+
+Did not add dbt.
+
+Did not add Airflow.
+
+Did not add S3 or cloud storage.
+
+Did not add Iceberg or Delta Lake.
+
+Did not add optimization or benchmarking work that was not required by the Sprint 9 Definition of Done.
+
+Did not turn the sprint into a CLI / UI project.
+
+Learning Summary
+
+Sprint 9 turns the platform from a system that only transports and stores events into a system that exposes useful analytical information.
+
+The simple analytical model is now:
+
+Producer
+
+-> Kafka
+
+-> Consumer
+
+-> Parquet / Bronze
+
+-> DuckDB / Curated deduplication
+
+-> Order Lifecycle
+
+-> Metrics / Event Sequence / Anomalies
+
+The main mental models are:
+
+Bronze
+
+= faithful persisted event occurrences and allowed duplicates
+
+Curated
+
+= one logical event per event_id
+
+Order Lifecycle
+
+= one reconstructed row per order_id
+
+Metrics
+
+= business meaning derived from reconstructed orders
+
+Event Sequence
+
+= ordered event positions inside one order without collapsing the individual event rows
+
+Anomaly Query
+
+= explicit detection of lifecycle behavior that does not match the expected business sequence
+
+Partitioning
+
+= how Parquet data is organized physically on disk
+
+Partition pruning
+
+= avoiding unrelated partitions when the query filters by the partition key
+
+The major analytical lesson is:
+
+event storage and business analytics are not the same representation.
+
+The event stream preserves what happened over time.
+
+The analytical layer reconstructs those events into useful entity-level information without destroying the underlying event history.
+
+Sprint Result
+
+Sprint 9 — DuckDB Analytics is COMPLETE and VERIFIED.
+
+The full project test suite currently passes with:
+
+31 passed
+
+using:
+
+PYTHONPATH=src python -m pytest -q
+
+Current Project Status
+
+Sprint 0 — COMPLETE AND VERIFIED
+
+Sprint 1 — COMPLETE AND VERIFIED
+
+Sprint 2 — COMPLETE AND VERIFIED
+
+Sprint 3 — COMPLETE AND VERIFIED
+
+Sprint 4 — COMPLETE AND VERIFIED
+
+Sprint 5 — COMPLETE AND VERIFIED
+
+Sprint 6 — COMPLETE AND VERIFIED
+
+Sprint 7 — COMPLETE AND VERIFIED
+
+Sprint 8 — COMPLETE AND VERIFIED
+
+Sprint 9 — COMPLETE AND VERIFIED
+
+Next Session
+
+Update PROJECT_STATE.md so Sprint 9 is officially recorded as COMPLETE AND VERIFIED and the current step advances to Sprint 10.
+
+Then begin Sprint 10 — Schema Evolution only after rereading its exact scope and Definition of Done from PROJECT_MASTER_GUIDE.md.
+
+Sprint 10 expected time from the Master Guide:
+
+2–4 hours
+
+Sprint 10 objective:
+
+Demonstrate that the event contract is not frozen forever.
+
+Start Sprint 10 with concepts before implementation:
+
+backward compatibility
+
+additive change
+
+breaking change
+
+version-aware validation
+
+normalization across versions
+
+Then review and choose one small justified v2 before implementing it.
+
+The Master Guide example is an optional sales_channel field on order_created, but the exact v2 change must be reviewed before implementation rather than added mechanically.
+
+The producer should eventually be able to emit both v1 and v2.
+
+The consumer should support both versions, normalize them into one stable sink schema, and send unsupported future versions to the DLQ.
+
+Required Sprint 10 verification will include:
+
+mixed v1/v2 stream
+
+v1 still works
+
+v2 field is preserved
+
+unsupported version goes to DLQ
+
+Do not add Schema Registry by default.
+
+Do not invent many artificial schema versions.
+
+Do not create a schema version solely to check a box.
