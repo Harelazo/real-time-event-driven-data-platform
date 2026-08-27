@@ -1,5 +1,5 @@
-from src.producer.app import prepare_events_for_delivery
-from src.producer.generator import generate_events
+from producer.app import prepare_events_for_delivery
+from producer.generator import generate_events
 
 
 def test_dirty_mode_duplicates_one_logical_event():

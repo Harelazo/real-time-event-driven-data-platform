@@ -1,3 +1,7 @@
+import json
+import logging
+
+from consumer.observability import ConsumerMetrics
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -9,10 +13,10 @@ from contracts.events import (
 import pyarrow.parquet as pq
 import pytest
 
-from src.consumer.app import flush_batch
-from src.consumer.batch import MicroBatch
-from src.producer.generator import generate_events
-from src.storage.parquet_sink import (
+from consumer.app import flush_batch
+from consumer.batch import MicroBatch
+from producer.generator import generate_events
+from storage.parquet_sink import (
     PARQUET_SCHEMA,
     normalize_event,
     publish_rows,
@@ -209,9 +213,9 @@ class FakeConsumer:
         raise AssertionError(
             "commit must not be called"
         )
-
 def test_write_failure_does_not_commit_source_offsets(
     monkeypatch,
+    caplog,
 ):
     batch = MicroBatch(
         max_records=100,
@@ -226,7 +230,59 @@ def test_write_failure_does_not_commit_source_offsets(
     )
 
     consumer = FakeConsumer()
+    metrics = ConsumerMetrics()
 
+    def fail_publish(rows):
+        raise OSError(
+            "simulated parquet write failure"
+        )
+
+    monkeypatch.setitem(
+        flush_batch.__globals__,
+        "publish_rows",
+        fail_publish,
+    )
+
+    with caplog.at_level(
+        logging.ERROR,
+        logger="event_consumer",
+    ):
+        with pytest.raises(
+            OSError,
+            match="simulated parquet write failure",
+        ):
+            flush_batch(
+                consumer,
+                batch,
+                metrics=metrics,
+            )
+
+    assert consumer.commit_called is False
+    assert batch.is_empty() is False
+
+    assert metrics.processing_failures == 1
+    assert metrics.rows_written == 0
+    assert metrics.files_written == 0
+    assert metrics.batches_flushed == 0
+
+    log_record = json.loads(
+        caplog.records[-1].getMessage()
+    )
+
+    assert log_record[
+        "event"
+    ] == "batch_publish_failed"
+
+    assert log_record[
+        "failure_category"
+    ] == "parquet_sink"
+
+    assert log_record["rows"] == 1
+
+    assert (
+        log_record["error"]
+        == "simulated parquet write failure"
+    )
     def fail_publish(rows):
         raise OSError(
             "simulated parquet write failure"
@@ -251,9 +307,9 @@ def test_write_failure_does_not_commit_source_offsets(
     assert batch.is_empty() is False
 
 
-
 def test_crash_after_publish_does_not_commit_source_offsets(
     monkeypatch,
+    caplog,
 ):
     batch = MicroBatch(
         max_records=100,
@@ -268,9 +324,69 @@ def test_crash_after_publish_does_not_commit_source_offsets(
     )
 
     consumer = FakeConsumer()
+    metrics = ConsumerMetrics()
 
     publish_called = False
 
+    def successful_publish(rows):
+        nonlocal publish_called
+
+        publish_called = True
+
+        return ["published.parquet"]
+
+    monkeypatch.setitem(
+        flush_batch.__globals__,
+        "publish_rows",
+        successful_publish,
+    )
+
+    with caplog.at_level(
+        logging.ERROR,
+        logger="event_consumer",
+    ):
+        with pytest.raises(
+            RuntimeError,
+            match=(
+                "Crash after Parquet publish "
+                "and before Kafka commit"
+            ),
+        ):
+            flush_batch(
+                consumer,
+                batch,
+                crash_after_publish_before_commit=True,
+                metrics=metrics,
+            )
+
+    assert publish_called is True
+    assert consumer.commit_called is False
+    assert batch.is_empty() is False
+
+    assert metrics.files_written == 1
+    assert metrics.rows_written == 1
+    assert metrics.batches_flushed == 0
+    assert metrics.processing_failures == 1
+
+    log_record = json.loads(
+        caplog.records[-1].getMessage()
+    )
+
+    assert log_record[
+        "event"
+    ] == "processing_failed"
+
+    assert log_record[
+        "failure_category"
+    ] == "failure_injection"
+
+    assert log_record[
+        "stage"
+    ] == "after_parquet_before_commit"
+
+    assert log_record["rows"] == 1
+    assert log_record["files"] == 1
+    
     def successful_publish(rows):
         nonlocal publish_called
 

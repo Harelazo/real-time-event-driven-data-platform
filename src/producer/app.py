@@ -162,4 +162,5 @@ if __name__ == "__main__":
         seed=args.seed,
         generation_rate=args.generation_rate,
         duplicate_first_event=args.duplicate_first_event,
+        order_created_version=args.order_created_version,
     )

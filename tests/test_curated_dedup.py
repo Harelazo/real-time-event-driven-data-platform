@@ -3,12 +3,12 @@ from datetime import UTC, datetime, timedelta
 import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
-from src.curated.dedup import (
+from curated.dedup import (
     create_deduplicated_views,
     get_duplicate_metrics,
 )
-from src.producer.generator import generate_events
-from src.storage.parquet_sink import (
+from producer.generator import generate_events
+from storage.parquet_sink import (
     PARQUET_SCHEMA,
     normalize_event,
     publish_rows,

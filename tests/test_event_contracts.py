@@ -5,7 +5,7 @@ import pytest
 
 from pydantic import ValidationError
 
-from src.contracts.events import (
+from contracts.events import (
     OrderCreatedEvent,
     OrderCreatedEventV2,
     PaymentCompletedEvent,

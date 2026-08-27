@@ -1,7 +1,7 @@
 import json
-
-from src.consumer import app as consumer_app
-from src.producer.generator import generate_events
+import logging
+from consumer import app as consumer_app
+from producer.generator import generate_events
 
 
 class FakeMessage:
@@ -208,9 +208,9 @@ def test_consumer_accepts_mixed_v1_v2_stream(
 
     assert fake_consumer.closed
 
-
 def test_unsupported_future_version_goes_to_dlq(
     monkeypatch,
+    caplog,
 ):
     event = generate_events(
         event_count=1,
@@ -239,6 +239,147 @@ def test_unsupported_future_version_goes_to_dlq(
 
     fake_producer = FakeProducer()
 
+    def fail_if_rows_are_published(rows):
+        raise AssertionError(
+            "Unsupported event must not reach Parquet"
+        )
+
+    monkeypatch.setattr(
+        consumer_app,
+        "Consumer",
+        lambda config: fake_consumer,
+    )
+
+    monkeypatch.setattr(
+        consumer_app,
+        "Producer",
+        lambda config: fake_producer,
+    )
+
+    monkeypatch.setattr(
+        consumer_app,
+        "publish_rows",
+        fail_if_rows_are_published,
+    )
+
+    with caplog.at_level(
+        logging.INFO,
+        logger="event_consumer",
+    ):
+        consumer_app.run_consumer(
+            client_id="schema-test-consumer",
+            group_id="schema-test-group",
+            crash_after_processing=False,
+            crash_before_processing=False,
+            crash_after_commit=False,
+            crash_after_publish_before_commit=False,
+        )
+
+    assert len(fake_producer.produced) == 1
+
+    produced_record = (
+        fake_producer.produced[0]
+    )
+
+    assert (
+        produced_record["topic"]
+        == consumer_app.DLQ_TOPIC
+    )
+
+    dlq_record = json.loads(
+        produced_record["value"].decode(
+            "utf-8"
+        )
+    )
+
+    original_payload = json.loads(
+        dlq_record["original_payload"]
+    )
+
+    assert original_payload[
+        "schema_version"
+    ] == 3
+
+    assert dlq_record[
+        "source_topic"
+    ] == "orders.events.v1"
+
+    assert dlq_record[
+        "source_partition"
+    ] == 0
+
+    assert dlq_record[
+        "source_offset"
+    ] == 25
+
+    assert len(fake_consumer.commits) == 1
+
+    assert (
+        fake_consumer.commits[0]["message"]
+        is message
+    )
+
+    assert fake_consumer.closed
+
+    log_records = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+    ]
+
+    invalid_log = next(
+        record
+        for record in log_records
+        if record["event"] == "event_invalid"
+    )
+
+    assert (
+        invalid_log["failure_category"]
+        == "validation"
+    )
+
+    assert invalid_log["partition"] == 0
+    assert invalid_log["offset"] == 25
+
+    dlq_log = next(
+        record
+        for record in log_records
+        if record["event"]
+        == "dlq_record_published_and_committed"
+    )
+
+    assert dlq_log["partition"] == 0
+    assert dlq_log["offset"] == 25
+
+    metrics_log = next(
+        record
+        for record in log_records
+        if record["event"] == "consumer_metrics"
+    )
+
+    assert metrics_log[
+        "consumed_records"
+    ] == 1
+
+    assert metrics_log[
+        "valid_records"
+    ] == 0
+
+    assert metrics_log[
+        "invalid_records"
+    ] == 1
+
+    assert metrics_log[
+        "dlq_records"
+    ] == 1
+
+    assert metrics_log[
+        "rows_written"
+    ] == 0
+
+    assert metrics_log[
+        "processing_failures"
+    ] == 0
+    
     def fail_if_rows_are_published(rows):
         raise AssertionError(
             "Unsupported event must not reach Parquet"

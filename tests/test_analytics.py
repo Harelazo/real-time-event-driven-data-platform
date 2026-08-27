@@ -3,11 +3,11 @@ from pathlib import Path
 
 import duckdb
 
-from src.curated.dedup import (
+from curated.dedup import (
     create_deduplicated_views,
 )
-from src.producer.generator import generate_events
-from src.storage.parquet_sink import (
+from producer.generator import generate_events
+from storage.parquet_sink import (
     normalize_event,
     publish_rows,
 )

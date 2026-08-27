@@ -1,11 +1,19 @@
 import argparse
 import json
+import logging
 from datetime import datetime, timezone
+from time import perf_counter
 
 from confluent_kafka import Consumer, Producer, TopicPartition
 from pydantic import ValidationError
 
 from consumer.batch import MicroBatch
+from consumer.observability import (
+    ConsumerMetrics,
+    configure_logging,
+    log_event,
+    log_metrics,
+)
 from contracts.events import event_adapter
 from storage.parquet_sink import normalize_event, publish_rows
 
@@ -25,11 +33,17 @@ def format_partitions(partitions):
 
 
 def on_assign(consumer, partitions):
-    print(f"Assigned partitions: {format_partitions(partitions)}")
+    log_event(
+        "partitions_assigned",
+        partitions=format_partitions(partitions),
+    )
 
 
 def on_revoke(consumer, partitions):
-    print(f"Revoked partitions: {format_partitions(partitions)}")
+    log_event(
+        "partitions_revoked",
+        partitions=format_partitions(partitions),
+    )
 
 
 def process_message(message, client_id: str):
@@ -41,15 +55,17 @@ def process_message(message, client_id: str):
 
     event = event_adapter.validate_json(message.value())
 
-    print(
-        f"consumer={client_id} "
-        f"topic={message.topic()} "
-        f"partition={message.partition()} "
-        f"offset={message.offset()} "
-        f"key={key} "
-        f"event_id={event.event_id} "
-        f"event_type={event.event_type} "
-        f"order_id={event.order_id}"
+    log_event(
+        "event_validated",
+        client_id=client_id,
+        topic=message.topic(),
+        partition=message.partition(),
+        offset=message.offset(),
+        key=key,
+        event_id=event.event_id,
+        event_type=event.event_type,
+        order_id=event.order_id,
+        schema_version=event.schema_version,
     )
 
     return event
@@ -106,16 +122,54 @@ def flush_batch(
     consumer: Consumer,
     batch: MicroBatch,
     crash_after_publish_before_commit: bool = False,
+    metrics: ConsumerMetrics | None = None,
 ) -> bool:
     if batch.is_empty():
         return False
 
+    started_at = perf_counter()
+
     rows = batch.rows()
     next_offsets = batch.next_offsets()
 
-    published_files = publish_rows(rows)
+    try:
+        published_files = publish_rows(rows)
+
+    except Exception as error:
+        if metrics is not None:
+            metrics.processing_failures += 1
+
+        log_event(
+            "batch_publish_failed",
+            level=logging.ERROR,
+            failure_category="parquet_sink",
+            rows=len(rows),
+            duration_ms=round(
+                (perf_counter() - started_at) * 1000,
+                2,
+            ),
+            error=str(error),
+        )
+
+        raise
+
+    if metrics is not None:
+        metrics.files_written += len(published_files)
+        metrics.rows_written += len(rows)
 
     if crash_after_publish_before_commit:
+        if metrics is not None:
+            metrics.processing_failures += 1
+
+        log_event(
+            "processing_failed",
+            level=logging.ERROR,
+            failure_category="failure_injection",
+            stage="after_parquet_before_commit",
+            rows=len(rows),
+            files=len(published_files),
+        )
+
         raise RuntimeError(
             "Crash after Parquet publish and before Kafka commit"
         )
@@ -130,23 +184,49 @@ def flush_batch(
         in sorted(next_offsets.items())
     ]
 
-    consumer.commit(
-        offsets=offsets_to_commit,
-        asynchronous=False,
-    )
+    try:
+        consumer.commit(
+            offsets=offsets_to_commit,
+            asynchronous=False,
+        )
+
+    except Exception as error:
+        if metrics is not None:
+            metrics.processing_failures += 1
+
+        log_event(
+            "batch_commit_failed",
+            level=logging.ERROR,
+            failure_category="kafka_commit",
+            rows=len(rows),
+            error=str(error),
+        )
+
+        raise
 
     batch.clear()
 
-    committed_positions = ", ".join(
-        f"{offset.topic}[{offset.partition}]={offset.offset}"
-        for offset in offsets_to_commit
-    )
+    if metrics is not None:
+        metrics.batches_flushed += 1
 
-    print(
-        f"Batch published and committed: "
-        f"records={len(rows)} "
-        f"files={len(published_files)} "
-        f"positions={committed_positions}"
+    committed_positions = [
+        (
+            f"{offset.topic}"
+            f"[{offset.partition}]"
+            f"={offset.offset}"
+        )
+        for offset in offsets_to_commit
+    ]
+
+    log_event(
+        "batch_flushed",
+        records=len(rows),
+        files=len(published_files),
+        committed_positions=committed_positions,
+        duration_ms=round(
+            (perf_counter() - started_at) * 1000,
+            2,
+        ),
     )
 
     return True
@@ -160,6 +240,10 @@ def run_consumer(
     crash_after_commit: bool,
     crash_after_publish_before_commit: bool,
 ):
+    configure_logging()
+
+    metrics = ConsumerMetrics()
+
     consumer = Consumer({
         "bootstrap.servers": "localhost:9092",
         "group.id": group_id,
@@ -181,7 +265,10 @@ def run_consumer(
 
     def handle_revoke(consumer, partitions):
         if not shutting_down and not batch.is_empty():
-            print("Rebalance detected: flushing pending batch")
+            log_event(
+                "rebalance_flush_started",
+                pending_records=len(batch.rows()),
+            )
 
             flush_batch(
                 consumer,
@@ -189,6 +276,7 @@ def run_consumer(
                 crash_after_publish_before_commit=(
                     crash_after_publish_before_commit
                 ),
+                metrics=metrics,
             )
 
         on_revoke(
@@ -202,7 +290,12 @@ def run_consumer(
         on_revoke=handle_revoke,
     )
 
-    print(f"Consumer started: {client_id}")
+    log_event(
+        "consumer_started",
+        client_id=client_id,
+        group_id=group_id,
+        topic=TOPIC,
+    )
 
     try:
         while True:
@@ -216,19 +309,55 @@ def run_consumer(
                         crash_after_publish_before_commit=(
                             crash_after_publish_before_commit
                         ),
+                        metrics=metrics,
                     )
 
                     if committed and crash_after_commit:
-                        raise RuntimeError("Crash after commit")
+                        metrics.processing_failures += 1
+
+                        log_event(
+                            "processing_failed",
+                            level=logging.ERROR,
+                            failure_category="failure_injection",
+                            stage="after_commit",
+                        )
+
+                        raise RuntimeError(
+                            "Crash after commit"
+                        )
 
                 continue
 
             if message.error():
-                print(f"Consumer error: {message.error()}")
+                metrics.processing_failures += 1
+
+                log_event(
+                    "consumer_error",
+                    level=logging.ERROR,
+                    failure_category="kafka_consumer",
+                    error=str(message.error()),
+                )
+
                 continue
 
+            metrics.consumed_records += 1
+
             if crash_before_processing:
-                raise RuntimeError("Crash before processing")
+                metrics.processing_failures += 1
+
+                log_event(
+                    "processing_failed",
+                    level=logging.ERROR,
+                    failure_category="failure_injection",
+                    stage="before_processing",
+                    topic=message.topic(),
+                    partition=message.partition(),
+                    offset=message.offset(),
+                )
+
+                raise RuntimeError(
+                    "Crash before processing"
+                )
 
             try:
                 event = process_message(
@@ -237,6 +366,18 @@ def run_consumer(
                 )
 
             except ValidationError as error:
+                metrics.invalid_records += 1
+
+                log_event(
+                    "event_invalid",
+                    level=logging.WARNING,
+                    failure_category="validation",
+                    topic=message.topic(),
+                    partition=message.partition(),
+                    offset=message.offset(),
+                    error=str(error),
+                )
+
                 if not batch.is_empty():
                     committed = flush_batch(
                         consumer,
@@ -244,54 +385,147 @@ def run_consumer(
                         crash_after_publish_before_commit=(
                             crash_after_publish_before_commit
                         ),
+                        metrics=metrics,
                     )
 
                     if committed and crash_after_commit:
-                        raise RuntimeError("Crash after commit")
+                        metrics.processing_failures += 1
+
+                        log_event(
+                            "processing_failed",
+                            level=logging.ERROR,
+                            failure_category="failure_injection",
+                            stage="after_commit",
+                        )
+
+                        raise RuntimeError(
+                            "Crash after commit"
+                        )
 
                 dlq_record = build_dlq_record(
                     message,
                     error,
                 )
 
-                publish_to_dlq(
-                    producer,
-                    dlq_record,
-                )
+                try:
+                    publish_to_dlq(
+                        producer,
+                        dlq_record,
+                    )
 
-                consumer.commit(
-                    message=message,
-                    asynchronous=False,
-                )
+                except Exception as dlq_error:
+                    metrics.processing_failures += 1
 
-                print(
-                    f"DLQ record published and source committed: "
-                    f"partition={message.partition()} "
-                    f"offset={message.offset()}"
+                    log_event(
+                        "dlq_publish_failed",
+                        level=logging.ERROR,
+                        failure_category="dlq_publish",
+                        topic=message.topic(),
+                        partition=message.partition(),
+                        offset=message.offset(),
+                        error=str(dlq_error),
+                    )
+
+                    raise
+
+                try:
+                    consumer.commit(
+                        message=message,
+                        asynchronous=False,
+                    )
+
+                except Exception as commit_error:
+                    metrics.processing_failures += 1
+
+                    log_event(
+                        "dlq_source_commit_failed",
+                        level=logging.ERROR,
+                        failure_category="kafka_commit",
+                        topic=message.topic(),
+                        partition=message.partition(),
+                        offset=message.offset(),
+                        error=str(commit_error),
+                    )
+
+                    raise
+
+                metrics.dlq_records += 1
+
+                log_event(
+                    "dlq_record_published_and_committed",
+                    topic=message.topic(),
+                    partition=message.partition(),
+                    offset=message.offset(),
                 )
 
                 if crash_after_commit:
-                    raise RuntimeError("Crash after commit")
+                    metrics.processing_failures += 1
+
+                    log_event(
+                        "processing_failed",
+                        level=logging.ERROR,
+                        failure_category="failure_injection",
+                        stage="after_dlq_commit",
+                    )
+
+                    raise RuntimeError(
+                        "Crash after commit"
+                    )
 
                 continue
 
-            row = normalize_event(
-                event,
-                kafka_topic=message.topic(),
-                kafka_partition=message.partition(),
-                kafka_offset=message.offset(),
-                ingested_at=datetime.now(timezone.utc),
-            )
+            metrics.valid_records += 1
 
-            batch.add(
-                row,
-                topic=message.topic(),
-                partition=message.partition(),
-                offset=message.offset(),
-            )
+            try:
+                row = normalize_event(
+                    event,
+                    kafka_topic=message.topic(),
+                    kafka_partition=message.partition(),
+                    kafka_offset=message.offset(),
+                    ingested_at=datetime.now(timezone.utc),
+                )
+
+                batch.add(
+                    row,
+                    topic=message.topic(),
+                    partition=message.partition(),
+                    offset=message.offset(),
+                )
+
+            except Exception as error:
+                metrics.processing_failures += 1
+
+                log_event(
+                    "processing_failed",
+                    level=logging.ERROR,
+                    failure_category="normalization_or_batch",
+                    event_id=event.event_id,
+                    order_id=event.order_id,
+                    event_type=event.event_type,
+                    partition=message.partition(),
+                    offset=message.offset(),
+                    error=str(error),
+                )
+
+                raise
 
             if crash_after_processing:
-                raise RuntimeError("Crash after processing")
+                metrics.processing_failures += 1
+
+                log_event(
+                    "processing_failed",
+                    level=logging.ERROR,
+                    failure_category="failure_injection",
+                    stage="after_processing",
+                    event_id=event.event_id,
+                    order_id=event.order_id,
+                    partition=message.partition(),
+                    offset=message.offset(),
+                )
+
+                raise RuntimeError(
+                    "Crash after processing"
+                )
 
             if batch.should_flush():
                 committed = flush_batch(
@@ -300,18 +534,40 @@ def run_consumer(
                     crash_after_publish_before_commit=(
                         crash_after_publish_before_commit
                     ),
+                    metrics=metrics,
                 )
 
                 if committed and crash_after_commit:
-                    raise RuntimeError("Crash after commit")
+                    metrics.processing_failures += 1
+
+                    log_event(
+                        "processing_failed",
+                        level=logging.ERROR,
+                        failure_category="failure_injection",
+                        stage="after_commit",
+                    )
+
+                    raise RuntimeError(
+                        "Crash after commit"
+                    )
 
     except KeyboardInterrupt:
-        print(f"\nConsumer interrupted: {client_id}")
+        log_event(
+            "consumer_interrupted",
+            client_id=client_id,
+        )
 
     finally:
         shutting_down = True
+
         consumer.close()
-        print(f"Consumer closed: {client_id}")
+
+        log_metrics(metrics)
+
+        log_event(
+            "consumer_closed",
+            client_id=client_id,
+        )
 
 
 if __name__ == "__main__":

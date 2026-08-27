@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.producer.generator import generate_events
+from producer.generator import generate_events
 
 
 def test_same_seed_produces_same_events():
