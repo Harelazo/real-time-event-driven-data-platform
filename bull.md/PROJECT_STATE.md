@@ -1,139 +1,58 @@
-PROJECT STATE
+DAILY REPORT
 
-Last updated: 2026-08-26
+2026-08-21 — Sprint 0
 
-Current Status
+Session Goal
 
-Project 4 — Real-Time Event-Driven Data Platform
+Start Project 4 from the actual repository and complete Sprint 0 only.
 
-Sprint 0 — Scope Freeze, Decisions, and Bootstrap: COMPLETE and VERIFIED.
+Completed
 
-Sprint 1 — Kafka Fundamentals and Local Broker: COMPLETE and VERIFIED.
+Inspected the uploaded repository ZIP and read PROJECT_MASTER_GUIDE.md and LEARNING_PROFILE.md.
 
-Sprint 2 — Versioned Event Contracts: COMPLETE and VERIFIED.
+Confirmed implementation had not started before this session.
 
-Sprint 3 — Realistic Deterministic Producer: COMPLETE and VERIFIED.
+Verified the local machine and Python environment.
 
-Sprint 4 — Partitions, Keys, and Consumer Groups: COMPLETE and VERIFIED.
+Created and activated .venv.
 
-Sprint 5 — Manual Offsets and At-Least-Once Semantics: COMPLETE and VERIFIED.
+Chose and verified the initial dependency versions.
 
-Sprint 6 — Validation Failures and DLQ: COMPLETE and VERIFIED.
+Created pyproject.toml with runtime and dev dependencies.
 
-Sprint 7 — Micro-Batched Parquet Sink: COMPLETE and VERIFIED.
+Installed dependencies successfully.
 
-Sprint 8 — Replay, Duplicate Delivery, and Deduplication: COMPLETE and VERIFIED.
+Verified pip check, imports, pytest, Docker Engine, package versions, and compileall.
 
-Sprint 9 — DuckDB Analytics: COMPLETE and VERIFIED.
+Learned and clarified why the project uses Kafka, Pydantic, Parquet, and DuckDB, and why Spark/Airflow are intentionally excluded for now.
 
-Sprint 10 — Schema Evolution: IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED.
+Froze the initial Kafka topic/group names.
 
-One literal Sprint 10 Definition of Done item remains intentionally deferred to Sprint 12: full compatibility-behavior documentation.
+Updated the Master Guide so Sprint 0 no longer requires an early README or separate ADR decision files. The README is deferred to Sprint 12.
 
-Current step: begin Sprint 11 — Observability, Tests, CI, and Portability.
+Cleaned generated *.egg-info metadata and ignored it in Git.
 
-Sprint 0 through Sprint 9 are fully COMPLETE and VERIFIED. Sprint 10 technical behavior is implemented and verified, but it must not be labeled fully COMPLETE and VERIFIED until the deferred compatibility documentation is completed in the final documentation sprint. Do not repeat completed-sprint verification unless repository inspection reveals a real regression, missing implementation, or an unproven Definition of Done item.
+Sprint Result
 
-What Sprint 0 Completed
+Sprint 0 is COMPLETE and VERIFIED.
 
-Confirmed the project architecture and zero-cost constraint.
+Next Session
 
-Explained and accepted the roles of the core components:
+Begin Sprint 1 — Kafka Fundamentals and Local Broker.
 
-Kafka: durable event log / event transport, offsets, replay, partitions, consumer groups, failure semantics.
+Start with concepts before implementation: broker, record, topic, partition, key, offset, retention, replay, and basic consumer-group semantics. Then create the smallest local Kafka setup required by Sprint 1.
 
-Pydantic: event contract definition and validation.
+Do not jump ahead to the real producer, contracts, Parquet, DuckDB, or later-sprint work.
 
-Parquet: analytical columnar file storage.
+2026-08-21 — Sprint 1
 
-DuckDB: local SQL analytics directly over Parquet.
+Session Goal
 
-Docker: local Kafka runtime without installing/managing Kafka directly on macOS.
+Learn Kafka fundamentals first, then build and verify the smallest local Kafka environment required for Sprint 1.
 
-Explicitly rejected Spark and Airflow for now because they do not solve a current project problem.
+Completed
 
-Created and activated a local Python virtual environment: .venv.
-
-Created pyproject.toml and pinned the initial Python dependencies.
-
-Installed the project dependencies successfully.
-
-Verified dependency compatibility and imports.
-
-Verified Docker Engine is running.
-
-Verified Python compilation with compileall.
-
-Verified Local Environment
-
-macOS: 26.5.2
-
-Architecture: arm64
-
-Python: 3.14.6
-
-pip: 26.1.2
-
-Docker: 29.6.2
-
-Docker Compose: 5.3.1
-
-Git: 2.50.1 (Apple Git-155)
-
-Pinned Python Dependencies
-
-From pyproject.toml:
-
-confluent-kafka==2.15.0
-
-pydantic==2.13.4
-
-pyarrow==25.0.0
-
-duckdb==1.5.5
-
-dev: pytest==9.1.1
-
-Python requirement: >=3.14,<3.15
-
-Sprint 0 Verification Evidence
-
-The following checks passed:
-
-python -m pip check
-→ No broken requirements found.
-
-import confluent_kafka, pydantic, pyarrow, duckdb, pytest
-→ all imports OK
-
-python -m pytest --version
-→ pytest 9.1.1
-
-docker info --format '{{.ServerVersion}}'
-→ 29.6.2
-
-Loaded package versions:
-confluent-kafka 2.15.0
-pydantic 2.13.4
-pyarrow 25.0.0
-duckdb 1.5.5
-
-python -m compileall -q -x '(^|/).venv/' .
-→ no output / success
-
-Frozen Initial Kafka Names
-
-Main topic: orders.events.v1
-
-DLQ topic: orders.events.dlq.v1
-
-Consumer group: orders-storage-consumer
-
-These names are decisions for the current design, not permanent laws. Revisit only if new evidence creates a real reason.
-
-What Sprint 1 Completed
-
-Learned and demonstrated the Kafka fundamentals required by the project:
+Learned and clarified the core Kafka concepts before implementation:
 
 broker
 
@@ -151,243 +70,179 @@ retention
 
 replay
 
-consumer groups
+consumer
 
-committed offsets
+consumer group
 
-consumer lag
-
-KRaft at a high level
-
-Understood and demonstrated that Kafka behaves as a retained event log: consuming a record does not delete it, and retained records can be replayed.
-
-Understood that ordering is guaranteed within a partition, not globally across a multi-partition topic.
-
-Understood that a record key is used for partition selection and that using the same key can keep related events on the same partition when multiple partitions are introduced later.
-
-Understood that record offsets identify positions within a partition, while committed offsets track the progress of a particular consumer group.
-
-Understood that different consumer groups maintain independent progress and can consume the same retained records independently.
-
-Understood the role of auto.offset.reset=earliest/latest when a consumer group has no committed offset.
-
-Understood at a high level that KRaft manages Kafka cluster metadata without ZooKeeper.
-
-Sprint 1 Implementation
-
-Added docker-compose.yml for a local single-node Kafka broker.
-
-Kafka image: apache/kafka:4.3.1
-
-Kafka exposed locally on localhost:9092.
-
-Created the topic:
-
-orders.events.v1
-
-Topic configuration used for Sprint 1:
-
-Partition count: 1
-
-Replication factor: 1
-
-Created small Python learning experiments:
-
-experiments/producer_experiment.py
-
-experiments/consumer_experiment.py
-
-The producer experiment uses confluent_kafka.Producer and demonstrates:
-
-bootstrap.servers
-
-produce()
-
-record topic/key/value
-
-flush()
-
-The consumer experiment uses confluent_kafka.Consumer and demonstrates:
-
-bootstrap.servers
-
-group.id
+committed offset
 
 auto.offset.reset
 
-subscribe()
+basic KRaft/controller responsibilities
 
-poll()
+Created a minimal Docker Compose setup using the official Apache Kafka 4.3.1 image and exposed the local broker on localhost:9092.
 
-message key/value/partition/offset access
+Started the broker successfully and verified it was running.
 
-bytes decoding
-
-consumer.close()
-
-try/finally for resource cleanup
-
-Sprint 1 Verification Evidence
-
-Local broker started successfully through Docker Compose.
-
-docker compose ps showed the broker Up with port mapping 9092:9092.
-
-Topic creation succeeded:
+Created the main topic:
 
 orders.events.v1
 
-Topic metadata was inspected and confirmed:
+1 partition
 
-PartitionCount: 1
+replication factor 1
 
-ReplicationFactor: 1
+Inspected topic metadata and connected the observed values to the concepts of partition, leader, replicas, and ISR.
 
-Partition: 0
+Produced records through the Kafka CLI and consumed them from the beginning.
 
-Leader: 1
+Verified that consumption does not delete records and demonstrated replay from retained Kafka data.
 
-Replicas: 1
+Inspected partition offsets directly and confirmed that records with identical values are still distinct records when they occupy different offsets.
 
-ISR: 1
-
-Produced and consumed records successfully using Kafka CLI tools.
-
-Inspected partition and offset metadata directly from Kafka.
-
-Observed distinct records with identical values at different offsets, confirming that identical value content does not make records identical.
-
-Built the topic history to more than 10 records, satisfying the Sprint 1 small-record-volume verification target.
-
-Created and inspected the consumer group:
+Created and used the consumer group:
 
 orders-storage-consumer
 
-Confirmed after consumption:
+Verified committed-offset behavior and lag:
 
-CURRENT-OFFSET: 10
+CURRENT-OFFSET advanced independently for the consumer group
 
-LOG-END-OFFSET: 10
+LOG-END-OFFSET represented the end position of the partition
 
-LAG: 0
+LAG reached 0 after all available records were consumed
 
-Then produced a new record and confirmed the same consumer group resumed from its committed position rather than rereading the full history.
+Added a new record after the group had already consumed the existing log and verified that the same group resumed from its committed position rather than rereading the full history.
 
-Python producer experiment executed successfully with no error.
+Created and ran a minimal Python producer experiment using confluent-kafka.
 
-Verified the Python producer records directly in Kafka, including their keys, partition, and offsets.
+Verified that the Python producer successfully wrote keyed records to Kafka and inspected their keys, partitions, and offsets from Kafka.
 
-Expected records were observed:
+Created and ran a minimal Python consumer experiment using confluent-kafka.
 
-order-101 / created
+Learned and used the basic Python consumer flow:
 
-order-102 / created
+configuration
 
-order-101 / paid
+subscribe
 
-Python consumer experiment executed successfully.
+poll loop
 
-Verified end-to-end flow:
+message key/value decoding
 
-Python Producer → Kafka → Python Consumer
+partition and offset inspection
 
-The Python consumer displayed the expected key, value, partition, and offset fields.
+close
 
-Restarted the broker with:
+Verified an end-to-end flow:
 
-docker compose restart broker
+Python Producer -> Kafka -> Python Consumer
 
-After restart:
+Restarted the Kafka broker and verified that the topic and previously written records remained available after the restart.
 
-broker returned to Up state
+Learning Workflow Adjustments
 
-topic orders.events.v1 still existed
+For non-Python infrastructure/configuration syntax such as Docker Compose, YAML, configuration files, and shell plumbing, provide complete ready-to-paste code and explain what each important part does and why it is required. The learner is not expected to reconstruct or memorize incidental non-Python syntax.
 
-previously produced records were still available
+When introducing a new Python library or API, use a worked-example-first approach: provide a complete minimal runnable example, explain how the pieces connect, run and verify it, and only then move to learner-written variations or core implementation.
 
-records could still be replayed from earlier offsets
+Avoid artificial verification exercises that merely repeat behavior already demonstrated unless they are required by the sprint Definition of Done or introduce a genuinely new concept.
 
-Therefore broker restart persistence was verified for the Sprint 1 local setup.
+Sprint Result
 
-Sprint 1 Definition of Done Status
+Sprint 1 is COMPLETE and VERIFIED.
 
-COMPLETE and VERIFIED.
+The Sprint 1 Definition of Done was satisfied in practice:
 
-The required Kafka fundamentals were learned and demonstrated.
+Kafka fundamentals were understood before implementation.
 
-A local Kafka broker is running through a clear Docker Compose command.
+A local Kafka broker was running successfully.
+
+orders.events.v1 was created with the intended initial single-partition setup.
+
+More than 10 records were produced/consumed during the experiments.
 
 Topic metadata and offsets were inspected.
 
-At least 10 records were produced/consumed during the learning experiments.
+Consumer-group and committed-offset behavior were demonstrated.
 
-Tiny Python producer and consumer experiments were executed successfully.
+Tiny Python producer and consumer experiments worked end to end.
 
-Broker restart behavior and retained-record replay were verified.
+Broker restart persistence was verified.
 
-Do not repeat Sprint 1 verification in the next conversation unless repository inspection shows that the expected files or configuration are missing or broken.
+Next Session
 
-Repository Notes
+Begin Sprint 2 — Versioned Event Contracts.
 
-README.md is intentionally deferred to Sprint 12 / portfolio finish.
+Sprint 2 has NOT started yet.
 
-Separate ADR / docs/decisions files are intentionally not required. Important technology decisions still need to be understood and explainable in conversation and code review.
-
-An automatically generated src/real_time_event_driven_data_platform.egg-info/ directory appeared after editable/local project installation during Sprint 0; it was removed.
-
-*.egg-info/ was added to .gitignore.
-
-Sprint 1 added the local Kafka Compose configuration and the small producer/consumer experiment files listed above.
-
-The next conversation must inspect the actual updated repository/ZIP rather than assuming these files exist solely from this state document.
-
-Sprint 2 Objective
-
-Define explicit, versioned event contracts before implementing the real producer so the project does not pass arbitrary JSON through Kafka.
-
-What Sprint 2 Completed
-
-Learned and clarified the concepts required for event contracts:
+Start with concepts before implementation:
 
 data contracts
 
 envelope vs payload
 
+event time vs ingestion time
+
+schema versioning
+
+Pydantic fundamentals
+
+Then build the event contracts incrementally according to PROJECT_MASTER_GUIDE.md and LEARNING_PROFILE.md.
+
+Do not assume that any Pydantic experiment or Sprint 2 implementation shown conversationally was created or executed. No Sprint 2 code has been implemented yet.
+
+2026-08-21 — Sprint 2
+
+Session Goal
+
+Learn the event-contract concepts required by the project and implement/verify the complete Sprint 2 contract layer without building later-sprint components.
+
+Completed
+
+Inspected the actual repository state before starting and confirmed Sprint 0 and Sprint 1 were COMPLETE and VERIFIED while Sprint 2 had not started.
+
+Learned and clarified:
+
+data contract
+
+envelope vs payload
+
 schema version
-
-contract validation
-
-business validation
 
 event time vs ingestion time
 
-Pydantic BaseModel validation and serialization
-
-discriminated unions
-
-Implemented the Sprint 2 event contract layer in:
-
-src/contracts/events.py
-
-Implemented a common EventEnvelope with:
-
-event_id as UUID
-
-event_type restricted to the four supported core event types
-
-schema_version explicitly restricted to version 1
-
-occurred_at as datetime
-
-order_id as a required non-empty string
+Pydantic BaseModel validation
 
 strict validation
 
-extra fields forbidden
+field constraints
 
-Implemented the four payload models:
+nested models
 
-OrderCreatedPayload
+Literal-based contract restrictions
+
+discriminated unions
+
+TypeAdapter validation
+
+structured ValidationError output
+
+Skipped a disposable pydantic_experiment.py after determining that a separate experiment would add little learning value. Pydantic was learned directly while building the real contract layer.
+
+Created src/contracts/events.py.
+
+Implemented a common EventEnvelope containing event_id, event_type, schema_version, occurred_at, and order_id.
+
+Restricted event_type to the four core events and schema_version to version 1.
+
+Used strict=True and extra="forbid" so invalid types and unexpected fields do not silently pass through the contract.
+
+Implemented OrderCreatedPayload with required customer_id, positive Decimal amount, required currency, and positive integer item_count.
+
+Chose Decimal for amount instead of float to avoid binary floating-point precision issues for monetary values.
+
+Implemented the remaining payload models:
 
 PaymentCompletedPayload
 
@@ -405,167 +260,145 @@ OrderCancelledEvent
 
 OrderShippedEvent
 
-Each concrete event narrows event_type to its own Literal value and validates its own payload model.
+Each concrete event narrows event_type to its own Literal and validates the appropriate nested payload.
 
-Implemented a Pydantic discriminated union keyed by event_type and a TypeAdapter so arbitrary incoming event JSON can be routed to the correct concrete event model automatically.
+Implemented an event discriminated union using event_type and created a TypeAdapter so generic incoming JSON can be validated and routed automatically to the correct concrete event model.
 
-Implemented minimal business invariants without adding speculative fields:
+Created tests/test_event_contracts.py.
 
-required IDs and other required string fields must be non-empty
+Verified the happy path for order_created and confirmed that the discriminated union returns OrderCreatedEvent with a validated nested payload.
 
-amount must be positive
+Verified JSON → model → JSON → model round-trip behavior.
 
-item_count must be a positive integer
+Verified predictable rejection of:
 
-unknown fields are rejected
+missing required fields
 
-unsupported event types are rejected
+wrong types
 
-unsupported schema versions are rejected
+non-positive amount
 
-The order-created amount uses Decimal rather than float so monetary values are represented without binary floating-point precision issues.
+unsupported event types
 
-No standalone pydantic_experiment.py was created. The Pydantic concepts were learned directly through the real Sprint 2 contract implementation instead of a disposable experiment.
+unsupported schema versions
 
-Sprint 2 Tests
+unexpected extra payload fields
 
-Added:
+Verified valid parsing for payment_completed, order_cancelled, and order_shipped.
 
-tests/test_event_contracts.py
+Verified structured Pydantic ValidationError information for invalid contracts.
 
-The test suite contains 11 Sprint 2 tests.
+Verification
 
-Verified:
-
-valid order_created parsing
-
-JSON → model → JSON → model round trip
-
-missing required field rejection
-
-wrong type rejection
-
-invalid amount rejection
-
-unsupported event type rejection
-
-unsupported schema version rejection
-
-valid payment_completed parsing
-
-valid order_cancelled parsing
-
-valid order_shipped parsing
-
-extra payload field rejection
-
-The tests also verify that the discriminated union selects the correct concrete event model and that Pydantic returns structured ValidationError data for invalid contracts.
-
-Sprint 2 Verification Evidence
-
-The Sprint 2 test file was run with:
+Ran:
 
 python -m pytest tests/test_event_contracts.py -v
 
-All 11 tests passed.
+All 11 Sprint 2 tests passed.
 
-Sprint 2 Definition of Done Status
+A direct pytest invocation initially produced ModuleNotFoundError for src; using python -m pytest from the project root resolved the invocation-path issue without changing the project code.
 
-COMPLETE and VERIFIED.
+Learning Workflow Adjustments
 
-Every core event type has an explicit documented contract.
+Do not require repetitive manual implementation after a pattern is already understood; provide low-value mechanical repetition directly and preserve learner effort for concepts and core logic.
 
-Every core event type has meaningful validation coverage.
+Do not create disposable experiments merely because a new library is involved when a minimal real-project implementation can teach the same API safely and more efficiently.
 
-Invalid data fails predictably through Pydantic ValidationError.
+Sprint Result
 
-Validation errors are structured and inspectable through errors().
+Sprint 2 is COMPLETE and VERIFIED.
 
-No speculative fields were added.
+The Sprint 2 Definition of Done was satisfied in practice:
 
-The required round-trip and invalid-input verification cases from PROJECT_MASTER_GUIDE.md were demonstrated successfully.
+all four core event types have explicit contracts
 
-Do not repeat Sprint 2 verification in the next conversation unless repository inspection shows that the expected files, contract definitions, or tests are missing or broken.
+all four have meaningful validation coverage
 
-Repository Notes
+invalid data fails predictably
 
-README.md is intentionally deferred to Sprint 12 / portfolio finish.
+validation errors are structured and understandable
 
-Separate ADR / docs/decisions files are intentionally not required. Important technology decisions still need to be understood and explainable in conversation and code review.
+required JSON/model round-trip behavior works
 
-An automatically generated src/real_time_event_driven_data_platform.egg-info/ directory appeared after editable/local project installation during Sprint 0; it was removed.
+unsupported event types and schema versions are rejected
 
-*.egg-info/ was added to .gitignore.
+no speculative fields were added
 
-Sprint 1 added docker-compose.yml and the small producer/consumer Kafka experiment files.
+Next Session
 
-Sprint 2 added the event contract implementation under src/contracts/events.py and its verification tests under tests/test_event_contracts.py.
+Begin Sprint 3 — Realistic Deterministic Producer.
 
-The next conversation must inspect the actual updated repository/ZIP rather than assuming these files exist solely from this state document.
+Sprint 3 has NOT started yet.
 
-Sprint 3 Objective
+Before implementation, inspect the actual updated repository and read PROJECT_MASTER_GUIDE.md, LEARNING_PROFILE.md, PROJECT_STATE.md, and DAILY_REPORT.md.
 
-Create a realistic enough event stream to test ordering, failures, replay, and analytics without depending on an external API.
-
-What Sprint 3 Completed
-
-Learned and applied the producer concepts required by the project:
+Start with the Sprint 3 concepts:
 
 producer acknowledgements at a practical level
 
-delivery callbacks and delivery-error handling
+delivery callback/error handling
 
-Kafka record keys and their relationship to partitioning and ordering
+Kafka keys
 
 deterministic simulation
 
 reproducibility with random seeds
 
-Implemented the deterministic event generator in:
+Then build the deterministic event generator and producer incrementally.
 
-src/producer/generator.py
+Do not jump ahead to reliable consumer processing, DLQ, Parquet, DuckDB, or later-sprint work.
 
-The generator:
+2026-08-22 — Sprint 3
 
-accepts event_count and seed
+Session Goal
 
-uses an isolated random.Random(seed) instance
+Learn the new producer-behavior concepts required by Sprint 3, then build and verify a realistic deterministic Kafka producer incrementally without moving into consumer reliability or later-sprint storage/analytics work.
 
-generates exactly the requested number of events
+Completed
 
-uses deterministic order IDs such as order-000001
+Inspected the uploaded repository ZIP and confirmed Sprint 0, Sprint 1, and Sprint 2 were COMPLETE and VERIFIED while Sprint 3 had not started in the uploaded repository.
 
-uses deterministic customer IDs such as customer-000001
+Noted one documentation drift issue: LEARNING_PROFILE.md still contained an older current-status line saying Sprint 2 had not started, while PROJECT_STATE.md, DAILY_REPORT.md, the implemented contract code, and tests all showed Sprint 2 was complete. This did not justify repeating Sprint 2 verification.
 
-uses deterministic event IDs through UUID(int=event_number)
+Learned and clarified the Sprint 3 producer concepts before implementation:
 
-uses a fixed UTC base timestamp and deterministic timestamp progression rather than wall-clock time
+producer acknowledgements and the practical meaning of acks
 
-creates valid Pydantic event models from the Sprint 2 contract layer
+delivery callbacks and asynchronous delivery results
 
-produces coherent order lifecycles
+immediate/local producer failures vs final delivery failures
 
-adds deterministic variation to generated data while remaining reproducible
+Kafka record keys and why order_id is the correct key for per-order partition affinity
 
-The generated lifecycle model is intentionally small and coherent:
+Kafka ordering scope: ordering is guaranteed within a partition, not globally across a topic
 
-OrderCreated → OrderCancelled
+deterministic simulation
 
-or
+reproducibility with random seeds
 
-OrderCreated → PaymentCompleted
+why generation rate must be separated from logical event generation
 
-or
+Built src/producer/generator.py.
 
-OrderCreated → PaymentCompleted → OrderShipped
+Implemented deterministic generation using a dedicated random.Random(seed) instance rather than global random state.
 
-A paid order may remain paid but not yet shipped when the simulation stops or when the shipping branch is not selected.
+Implemented deterministic order IDs, customer IDs, event IDs, transaction IDs, tracking IDs, and event timestamps so repeated runs are reproducible.
 
-The current simulation uses deterministic pseudo-random choices for:
+Used a fixed base event time and deterministic increments rather than datetime.now().
 
-whether an order proceeds to payment or cancellation
+Made event_count represent the exact requested number of events rather than the number of orders.
 
-whether a paid order is shipped
+Implemented coherent generated order lifecycles with the following valid paths:
+
+order_created -> order_cancelled
+
+order_created -> payment_completed
+
+order_created -> payment_completed -> order_shipped
+
+Allowed the generated stream to end with an incomplete but valid in-progress lifecycle when event_count stops the simulation between lifecycle stages.
+
+Added deterministic realistic variation for:
 
 item_count
 
@@ -577,47 +410,61 @@ cancellation reason
 
 carrier
 
-The generator avoids external APIs entirely.
+Generated monetary values through integer cents and Decimal rather than generating money through binary floating-point values.
 
-Implemented the real Kafka producer application in:
+Added input validation so negative event_count values raise ValueError while event_count=0 remains a valid empty stream.
 
-src/producer/app.py
+Created tests/test_producer_generator.py.
 
-The producer application:
+Added generator tests covering:
 
-generates events through generate_events(...)
+same seed produces the same event sequence
 
-serializes each Pydantic event with model_dump_json()
+different seeds change the generated sequence
 
-uses event.order_id as the Kafka record key
+returned event count exactly matches the requested event_count
 
-publishes to orders.events.v1
+generated order lifecycles remain coherent
 
-connects to localhost:9092
+negative event_count is rejected
 
-sets acks="all" explicitly
+Built src/producer/app.py as the real Sprint 3 Kafka producer entry point.
 
-uses a delivery callback
+Connected the deterministic generator directly to the existing Sprint 2 Pydantic event models.
 
-tracks delivery failures instead of silently printing and continuing
+Serialized events using model_dump_json().
 
-uses producer.poll(0) during the send loop so ready delivery callbacks are serviced during production
+Used event.order_id as the Kafka record key for every produced event.
 
-uses producer.flush() before completion
+Configured the producer with:
 
-raises RuntimeError if messages remain pending after flush
+bootstrap.servers=localhost:9092
 
-raises RuntimeError if any delivery callback reports a failure
+acks=all
 
-tracks successfully delivered events
+Added a delivery callback that records delivery failures instead of allowing them to be silently ignored.
 
-supports graceful Ctrl+C interruption and flushes pending messages before exiting
+Added producer.poll(0) during production so completed delivery callbacks can be serviced while the producer is running.
 
-can be stopped and immediately rerun
+Used producer.flush() at shutdown and checked for remaining messages.
 
-Sprint 3 Configuration
+Made final delivery failures fail the run with RuntimeError rather than allowing a false-success process exit.
 
-The producer is configurable from the command line with:
+Refactored the producer into run_producer(event_count, seed, generation_rate) so one producer run is reusable and configurable rather than hard-coded as top-level script logic.
+
+Added the standard Python main entry-point guard so importing the module does not automatically start a producer run.
+
+Added configurable generation rate:
+
+positive value -> approximate events per second
+
+0 -> send as fast as possible
+
+negative value -> rejected with ValueError
+
+Kept generation rate outside the deterministic generator so changing send speed does not change the logical generated event sequence.
+
+Added argparse command-line configuration for:
 
 --event-count
 
@@ -625,156 +472,190 @@ The producer is configurable from the command line with:
 
 --generation-rate
 
-Current behavior:
+Added graceful KeyboardInterrupt handling:
 
-generation_rate > 0 throttles the send loop to approximately that many events per second
+Ctrl+C stops further production
 
-generation_rate = 0 sends as fast as possible
+pending producer work is flushed in finally
 
-negative generation_rate is rejected with ValueError
+producer can be restarted immediately afterward
 
-negative event_count is rejected with ValueError
+Added successful-delivery counting through the delivery callback so normal and interrupted runs report actual acknowledged deliveries rather than merely the number of events originally requested.
 
-event_count = 0 is allowed and represents an empty generated stream
+Verification
 
-The CLI uses argparse. The application entry point is guarded with:
+Verified deterministic generation manually:
 
-if name == "main":
+generate_events(event_count=20, seed=42) == generate_events(event_count=20, seed=42) -> True
 
-so importing the module does not automatically run the producer.
+generate_events(event_count=20, seed=42) == generate_events(event_count=20, seed=99) -> False
 
-Sprint 3 Tests
+len(generate_events(event_count=20, seed=42)) -> 20
 
-Added:
+Inspected a generated stream and confirmed coherent per-order event sequences such as:
 
-tests/test_producer_generator.py
+order_created -> payment_completed -> order_shipped
 
-The Sprint 3 generator test suite contains 5 tests.
+order_created -> order_cancelled
 
-Verified:
-
-same seed produces the same event sequence
-
-different seeds produce a different event sequence for the tested case
-
-generator returns exactly the requested event count
-
-generated order lifecycles are coherent
-
-negative event_count is rejected
-
-The lifecycle test groups generated events by order_id and verifies legal event ordering rather than checking the stream only by visual inspection.
-
-Sprint 3 Verification Evidence
-
-The generator tests were run with:
+Ran:
 
 python -m pytest -v tests/test_producer_generator.py
 
-Final result:
+All 5 Sprint 3 generator tests passed.
 
-5 passed
+Verified successful Kafka delivery with delivery callbacks and observed records acknowledged on orders.events.v1 with partition and offset information.
 
-Deterministic-generation verification also demonstrated manually:
+Performed an intentional producer failure test by temporarily pointing bootstrap.servers to localhost:9999 and setting a short message timeout.
 
-generate_events(event_count=20, seed=42) == generate_events(event_count=20, seed=42)
-→ True
+Observed connection failures and five final delivery callback failures.
 
-generate_events(event_count=20, seed=42) == generate_events(event_count=20, seed=99)
-→ False
-
-len(generate_events(event_count=20, seed=42))
-→ 20
-
-A generated 20-event stream was inspected and showed only coherent lifecycle sequences.
-
-Kafka delivery-success behavior was verified through delivery callbacks. Five generated events were delivered successfully to orders.events.v1 and received concrete partition/offset acknowledgements.
-
-Kafka delivery-failure behavior was verified deliberately by temporarily pointing the producer at localhost:9999 with a short message timeout.
-
-Observed behavior:
-
-connection attempts failed as expected
-
-all 5 messages reported delivery failure through the callback
-
-all failures were collected
-
-the application raised:
+Confirmed the application surfaced the failure and terminated with:
 
 RuntimeError: 5 messages failed delivery
 
-The temporary failure-test broker configuration and short timeout were not retained in the normal producer configuration. Normal configuration uses localhost:9092.
+Restored the real broker configuration afterward:
 
-Input validation was verified:
+localhost:9092
 
-negative event_count raises ValueError
+acks=all
 
-negative generation_rate raises ValueError
+Verified invalid generation rate from the CLI:
 
-Graceful shutdown was verified by starting a longer producer run, interrupting it with Ctrl+C, observing the intentional interruption path without an unhandled KeyboardInterrupt traceback, flushing queued work, and then successfully starting the producer again.
+python -m src.producer.app --event-count 5 --seed 42 --generation-rate -1
 
-Final load verification was run against the current producer implementation with:
+The run failed predictably with:
+
+ValueError: generation_rate must be non-negative
+
+Verified graceful stop and restart by running a throttled producer, interrupting it with Ctrl+C, allowing final flush behavior to complete, and then immediately running the producer again successfully.
+
+Performed the final Sprint 3 production verification on the current implementation:
 
 python -m src.producer.app --event-count 1000 --seed 42 --generation-rate 0
 
-Observed result:
+Result:
 
 Successfully delivered 1000 events
 
-No delivery failures or RuntimeError occurred.
+No silent delivery errors or RuntimeError occurred during the successful 1,000-event run.
 
-Sprint 3 Definition of Done Status
+No external API was introduced.
 
-COMPLETE and VERIFIED.
+No reliable-consumer processing, manual offset strategy, DLQ, Parquet sink, DuckDB analytics, or other later-sprint components were added.
 
-Same seed produces the same logical event sequence.
+Learning Workflow Adjustments
 
-Approximately 1,000 events were produced successfully without silent delivery errors.
+When a refactor is motivated by behavior that has not yet been made concrete, first demonstrate the concrete problem before introducing the abstraction. The event_count/order_count distinction became clearer after a real multi-event lifecycle existed.
 
-Producer delivery errors were deliberately induced and were surfaced clearly as callback failures plus RuntimeError.
+Keep implementation steps narrow when moving from a learned concept into a new API surface. In particular, first connect one generated event to Kafka, then generalize to the event loop, then add delivery callbacks/error handling, rather than introducing the complete producer structure at once.
 
-The producer can be stopped gracefully and rerun easily.
+Continue preserving learner-written core Python logic while providing low-value CLI/configuration plumbing directly once the underlying behavior is understood.
 
-Generated lifecycles are coherent enough for later analytics.
+Sprint Result
 
-No external API is required.
+Sprint 3 is COMPLETE and VERIFIED.
 
-Do not repeat Sprint 3 verification in the next conversation unless repository inspection shows that the expected generator, producer application, tests, or configuration are missing or broken.
+The Sprint 3 Definition of Done was satisfied in practice:
 
-Sprint 3 Repository Notes
+the same seed reproduces the same logical event sequence
 
-Sprint 3 added:
+different seeds produce different deterministic sequences
 
-src/producer/generator.py
+generated lifecycles are coherent enough for later ordering, replay, failure, and analytics work
 
-src/producer/app.py
+order_id is used as the Kafka record key
 
-tests/test_producer_generator.py
+event count, generation rate, and seed are configurable
 
-The next conversation must inspect the actual updated repository/ZIP rather than assuming these files exist solely from this state document.
+approximately 1,000 events were produced successfully with no silent delivery errors
 
-Sprint 4 Objective
+producer delivery errors are surfaced clearly and cause a failed run
 
-Make Kafka partitioning, per-partition ordering, consumer-group ownership, and rebalancing visible in the real project rather than treating Kafka as a black-box queue.
+the producer supports graceful Ctrl+C interruption and can be restarted immediately
 
-What Sprint 4 Completed
+there is no external API dependency
 
-Changed the existing main topic orders.events.v1 from 1 partition to 3 partitions.
+Next Session
 
-Verified topic metadata after the change:
+Begin Sprint 4 — Partitions, Keys, and Consumer Groups.
 
-Partition count: 3
+Before implementation, inspect the actual updated repository and read PROJECT_MASTER_GUIDE.md, LEARNING_PROFILE.md, PROJECT_STATE.md, and DAILY_REPORT.md.
 
-Replication factor: 1
+Start with the Sprint 4 concepts before implementation:
 
-Partitions 0, 1, and 2 active on the local broker
+ordering within a partition
 
-Observed that increasing the partition count did not redistribute historical records. Partition 0 retained its existing historical offsets, while new Partitions 1 and 2 began at offset 0.
+partition-key distribution
 
-Produced deterministic events after the partition-count increase and observed key-to-partition behavior directly.
+consumer groups
 
-Verified repeated order_id keys remained on the same partition, including observed examples:
+partition assignment
+
+rebalancing
+
+relationship between partition count and consumer parallelism
+
+Then change the main topic to three partitions and build only the basic observational consumer required by Sprint 4.
+
+The Sprint 4 consumer should log topic, partition, offset, key, and event identity, then be used to demonstrate one-consumer and two-consumer same-group behavior, key-to-partition consistency, distribution across partitions, and reassignment after stopping one consumer.
+
+Do not build the final offset commit strategy, DLQ, Parquet, DuckDB, or later-sprint components yet.
+2026-08-24 — Sprint 4
+
+Session Goal
+
+Start Sprint 4 from the actual uploaded repository, learn Kafka partitioning and consumer-group behavior through the real project code, and avoid reopening Sprint 0–3 or drifting into later-sprint reliability/storage work.
+
+Completed
+
+Inspected the uploaded repository ZIP before implementation and read PROJECT_MASTER_GUIDE.md, LEARNING_PROFILE.md, PROJECT_STATE.md, and DAILY_REPORT.md.
+
+Confirmed Sprint 0, Sprint 1, Sprint 2, and Sprint 3 were COMPLETE and VERIFIED according to the repository state and documentation.
+
+Confirmed Sprint 4 had not started in the uploaded repository.
+
+Noted an existing repository-layout detail: PROJECT_MASTER_GUIDE.md is at the repository root while LEARNING_PROFILE.md, PROJECT_STATE.md, and DAILY_REPORT.md are stored under bull.md/. No structural cleanup was performed because it is outside Sprint 4 scope.
+
+Learned and clarified the Sprint 4 concepts needed before implementation:
+
+ordering is guaranteed within a partition, not globally across a multi-partition topic
+
+partitions are independent ordered logs with independent offsets
+
+Kafka record keys provide partition affinity
+
+using order_id as the record key keeps one order lifecycle on one partition under a stable partitioning setup
+
+consumer groups divide partition ownership among group members
+
+client.id identifies a consumer instance while group.id determines which consumers share the work
+
+partition count limits active consumer parallelism inside one consumer group
+
+rebalancing redistributes partition ownership when consumer-group membership changes
+
+Changed the main Kafka topic orders.events.v1 from 1 partition to 3 partitions.
+
+Verified the topic metadata showed:
+
+PartitionCount: 3
+
+ReplicationFactor: 1
+
+partitions 0, 1, and 2 active on the local broker
+
+Observed the existing-topic behavior after the partition-count increase:
+
+Partition 0 retained its historical offsets from the original single-partition topic
+
+new Partitions 1 and 2 started from offset 0
+
+Kafka did not redistribute historical records when the partition count increased
+
+Produced a deterministic 20-event stream and observed key-to-partition behavior directly.
+
+Verified that repeated events for the same order_id remained on the same partition, including examples such as:
 
 order-000001 -> Partition 2
 
@@ -782,19 +663,13 @@ order-000002 -> Partition 0
 
 order-000005 -> Partition 1
 
-Verified lifecycle ordering through increasing offsets inside each partition.
+Verified that lifecycle order was visible through increasing offsets within each partition.
 
-Confirmed the precise ordering model used by the project:
+Observed a valid partial lifecycle when the exact 20-event limit stopped generation mid-order, consistent with the Sprint 3 generator design.
 
-Kafka ordering is guaranteed within a partition, not globally across a multi-partition topic.
+Built src/consumer/app.py as the basic Sprint 4 observational consumer.
 
-Using order_id as the Kafka record key keeps one order lifecycle on one partition under the current partitioning setup, preserving per-order ordering while allowing different orders to be processed in parallel across partitions.
-
-Implemented the Sprint 4 consumer application in:
-
-src/consumer/app.py
-
-The consumer uses the real confluent-kafka Consumer API and includes:
+Implemented the real confluent-kafka Consumer API using:
 
 Consumer configuration
 
@@ -804,21 +679,17 @@ poll()
 
 message topic/partition/offset/key/value inspection
 
-JSON event identity logging
+consumer close in finally
 
-consumer.close() in finally
+Added rebalance callbacks:
 
-on_assign callback
+on_assign
 
-on_revoke callback
+on_revoke
 
-CLI-configurable client.id through --client-id
+The callbacks print partition ownership directly from the project application so consumer-group behavior can be learned through the real Python code instead of repeated Kafka CLI inspection.
 
-CLI-configurable group.id through --group-id
-
-The consumer logs:
-
-client/consumer identity
+The consumer logs the Sprint 4 identity fields:
 
 topic
 
@@ -834,27 +705,49 @@ event_type
 
 order_id
 
-Clarified and demonstrated the distinction:
+Added client-id visibility to record output so it is clear which consumer instance processed each record.
 
-client.id identifies a specific consumer process.
+Made client.id configurable from the CLI using:
 
-group.id determines which consumers cooperate and divide partition ownership.
+--client-id
 
-The first Sprint 4 consumer run exposed incompatible historical plain-text records from Sprint 1 CLI experiments. The consumer successfully received all three partitions, then JSON parsing failed on legacy non-JSON values.
+Made group.id configurable from the CLI using:
 
-No premature malformed-message, retry, DLQ, or reliable-processing mechanism was added because those belong to later sprints.
+--group-id
 
-For the Sprint 4 observational consumer, a fresh configurable group with auto.offset.reset=latest was used so the new group starts from new records rather than replaying incompatible Sprint 1 experiment history when it has no committed offsets.
+Clarified the distinction:
 
-Consumer Group and Rebalance Evidence
+client.id -> identifies the specific consumer process
 
-Verified one active consumer in the group received all three partitions:
+group.id -> determines which consumer processes cooperate and divide partitions
 
-consumer-a -> P0, P1, P2
+The first consumer run exposed a real historical-data issue rather than a Kafka-group problem.
 
-Started consumer-b with a different client.id but the same group.id.
+The consumer successfully received all three partitions, then json.loads() failed on old non-JSON records written during Sprint 1 CLI experiments.
 
-Observed a real rebalance through the Python callbacks.
+Observed behavior:
+
+Consumer started successfully
+
+Assigned partitions: orders.events.v1[0], orders.events.v1[1], orders.events.v1[2]
+
+JSONDecodeError occurred while reading legacy plain-text records
+
+consumer.close() ran through finally
+
+on_revoke fired as the consumer left the group
+
+Avoided adding premature malformed-message handling, retries, DLQ behavior, or reliable-processing logic because those belong to later sprints.
+
+Changed the Sprint 4 observational consumer to use a new configurable group and auto.offset.reset=latest so a new Sprint 4 group begins from new records rather than replaying incompatible Sprint 1 experimental history.
+
+Verified one-consumer assignment through the project code:
+
+consumer-a -> Partitions 0, 1, and 2
+
+Started a second instance with a different client.id but the same group.id.
+
+Observed a real consumer-group rebalance through the Python callbacks.
 
 Before consumer-b joined:
 
@@ -868,23 +761,65 @@ consumer-a was reassigned P0, P1
 
 consumer-b was assigned P2
 
-This verified that consumers in the same group divide partition ownership instead of both processing every partition.
+This demonstrated that two consumers in the same group divide partition ownership rather than both processing every partition.
 
-Verified new records were consumed according to the current partition ownership after the two-consumer assignment was established.
+Connected the full Sprint 4 model:
 
-Understood the relationship between partitions and consumer parallelism:
+order_id key -> partition selection
 
-with 3 partitions, at most 3 consumers in the same group can own active partitions at the same time
+partition -> ordering boundary
 
-if the group contains more consumers than partitions, additional consumers remain idle until partition ownership becomes available
+consumer group -> partition ownership distribution
 
-a partition is assigned to at most one consumer within the same consumer group at a time
+consumer instance -> processing of the partitions currently assigned to it
 
-Sprint 4 Definition of Done Status
+Clarified what happens when consumers outnumber partitions: with 3 partitions, at most 3 consumers in the same group can own active partitions at one time; additional consumers remain idle until ownership becomes available.
 
-COMPLETE and VERIFIED.
+A later producer invocation exposed an existing import-path inconsistency in Sprint 3 when using:
 
-The core learning objectives and Definition of Done knowledge points have been demonstrated and are understood:
+python -m src.producer.app
+
+The current producer code imports producer.generator and contracts.events as packages rooted at src, so the compatible invocation for the existing repository layout is:
+
+PYTHONPATH=src python -m producer.app
+
+No Sprint 3 refactor was performed because the producer logic itself was already COMPLETE and VERIFIED and changing package structure was outside the Sprint 4 learning objective.
+
+Verified new produced records were consumed according to current partition ownership after the two-consumer assignment was established.
+
+Learning Workflow Adjustments
+
+Stopped using repeated Kafka CLI experiments as the primary teaching method after they became mechanical copy/paste rather than useful learning.
+
+For the remainder of Sprint 4, new concepts were taught first in a compact mental model and then observed through the real src/consumer/app.py implementation.
+
+Prefer project-code observability over disposable terminal experiments when both demonstrate the same concept.
+
+Do not repeat verification merely to prove a mechanism already made clear unless the exact Sprint Definition of Done requires a distinct behavior.
+
+Verification Status
+
+Verified directly:
+
+main topic has 3 partitions
+
+key -> partition consistency for repeated order_id values
+
+distribution of different order IDs across multiple partitions
+
+ordering through increasing offsets within a partition
+
+one consumer receives all 3 partitions when it is the only group member
+
+two consumers in the same group divide the 3 partitions
+
+joining a second consumer triggers rebalance and reassignment
+
+consumer callbacks expose assignment and revocation from the real Python application
+
+relationship between partition count and maximum active consumer parallelism is understood
+
+The student can explain:
 
 why two consumers in the same group do not both process every partition
 
@@ -892,53 +827,107 @@ what happens when there are more consumers than partitions
 
 the exact scope of Kafka ordering
 
-why order_id as the record key preserves per-order ordering while allowing parallelism across different orders
+why order_id as the key preserves per-order ordering while allowing parallelism across different orders
 
-key -> partition consistency was demonstrated directly
+One explicit PROJECT_MASTER_GUIDE verification action was NOT executed directly in this session:
 
-partition ownership and joining-member rebalance were demonstrated directly
+stop one consumer and observe the remaining consumer receive the released partition(s)
 
-Final leave/reassignment verification was also demonstrated directly with two consumers in the same group:
+The opposite membership-change direction was demonstrated when consumer-b joined and caused a real rebalance, so the rebalance mechanism itself was observed. However, for strict checklist compliance, the leave/reassignment observation remains the only unperformed Sprint 4 verification item.
 
-consumer-a initially owned P0, P1, P2
+Sprint Result
 
-consumer-b joined and received P2 while consumer-a was reassigned P0, P1
+Sprint 4 implementation is COMPLETE.
 
-consumer-b was stopped with Ctrl+C and revoked P2
+The core Sprint 4 learning objectives and Definition of Done knowledge points are satisfied and demonstrated in practice.
 
-consumer-a then revoked P0, P1 and was reassigned P0, P1, P2
+Strict full verification is pending one final minimal observation from the Master Guide: stop one of the two consumers and observe partition reassignment to the remaining consumer.
 
-This satisfies the remaining PROJECT_MASTER_GUIDE verification requirement: when a group member leaves, the released partition is reassigned to the remaining consumer through a real rebalance.
+No final manual offset strategy, reliable-processing semantics, DLQ, Parquet, DuckDB, or later-sprint infrastructure was added.
 
-Sprint 4 Repository Notes
+Next Session
 
-Sprint 4 added:
+Do not repeat Sprint 0–3 verification.
 
-src/consumer/app.py
+Do not rebuild the Sprint 4 consumer.
 
-The main topic orders.events.v1 now has 3 partitions.
+If strict Master Guide completion is required, perform only the single remaining Sprint 4 verification:
 
-An existing Sprint 3 import-path inconsistency was exposed when invoking the producer as python -m src.producer.app. The current producer imports producer.generator and contracts.events as packages rooted at src, so the compatible invocation for the existing repository layout is:
+run two consumers in the same group
 
-PYTHONPATH=src python -m producer.app
+stop one consumer with Ctrl+C
 
-No Sprint 3 refactor was performed because its producer logic is already COMPLETE and VERIFIED and package-layout cleanup was outside Sprint 4 scope.
+observe through on_revoke/on_assign that the remaining consumer receives the released partition(s)
 
-Sprint 5 Objective
+Then mark Sprint 4 COMPLETE AND VERIFIED in PROJECT_STATE.md.
 
-Understand Kafka consumer reliability semantics through manual offset control and real crash/restart behavior.
+After that, begin Sprint 5 only according to PROJECT_MASTER_GUIDE.md and PROJECT_STATE.md, teaching the new offset/reliable-processing concepts before implementation and avoiding DLQ, Parquet, DuckDB, or other later-sprint scope until required.
 
-What Sprint 5 Completed
+2026-08-24 — Sprint 4 Final Verification
 
-Learned and clarified the reliability concepts required by the project:
+Session Goal
 
-consumer position
+Perform only the single strict Sprint 4 verification item that remained: stop one of two consumers in the same group and observe reassignment of its partition to the remaining consumer.
+
+Completed
+
+Ran consumer-a and consumer-b with the same group.id: sprint4-final-verification.
+
+Observed consumer-a initially own P0, P1, P2.
+
+After consumer-b joined, observed a rebalance:
+
+consumer-a -> P0, P1
+
+consumer-b -> P2
+
+Stopped consumer-b with Ctrl+C. consumer-b revoked P2 and closed gracefully.
+
+Observed the remaining consumer-a rebalance again:
+
+consumer-a revoked P0, P1
+
+consumer-a was reassigned P0, P1, P2
+
+This directly verified that when a consumer leaves the group, its released partition is reassigned to the remaining group member.
+
+Sprint Result
+
+Sprint 4 — Partitions, Keys, and Consumer Groups is COMPLETE and VERIFIED.
+
+No additional Sprint 4 verification is required.
+
+Next Session / Current Step
+
+Begin Sprint 5 — Manual Offsets and At-Least-Once Semantics.
+
+Start with the concepts of current consumer position, committed offset, auto commit, manual commit, commit timing, at-most-once, at-least-once, and replay after crash before changing the consumer code.
+
+Do not begin DLQ, Parquet, deduplication, Kafka transactions, DuckDB, or later-sprint work.
+
+2026-08-24 — Sprint 5
+
+Session Goal
+
+Complete Sprint 5 — Manual Offsets and At-Least-Once Semantics — through the real consumer implementation, understand commit timing and failure semantics, verify replay behavior, and avoid jumping ahead to DLQ, Parquet, deduplication, or later-sprint work.
+
+Completed
+
+Started Sprint 5 only after Sprint 4 was fully COMPLETE and VERIFIED.
+
+Reviewed the Sprint 5 scope and Definition of Done from PROJECT_MASTER_GUIDE.md before implementation.
+
+Learned and clarified the new reliability concepts before changing the consumer code:
+
+current consumer position
 
 committed offset
 
-automatic commit
+automatic offset commits
 
-manual commit
+manual offset commits
+
+commit timing
 
 at-most-once processing
 
@@ -946,13 +935,15 @@ at-least-once processing
 
 replay after crash
 
-commit-before-process vs process-before-commit
+why process-before-commit can create duplicates
 
-Clarified that the consumer's current in-memory position and the consumer group's committed Kafka checkpoint are different concepts.
+why commit-before-process can create message loss
 
-Clarified that when a consumed record at offset 42 is committed, Kafka stores the next offset to consume, conceptually 43.
+Clarified the distinction between the consumer's current in-memory position and the consumer group's committed Kafka checkpoint.
 
-Confirmed the intended reliable-processing order for the current project:
+Clarified that committing a consumed message stores the next offset to consume. For example, after successfully processing offset 42, the committed position becomes 43.
+
+Confirmed the intended Sprint 5 processing order:
 
 poll
 
@@ -960,27 +951,49 @@ process
 
 commit
 
-Modified the real Sprint 4 consumer in:
-
-src/consumer/app.py
-
-Disabled automatic commits with:
+Changed src/consumer/app.py to disable automatic commits:
 
 enable.auto.commit = False
 
-Added explicit manual commits only after successful processing using:
+Added explicit manual commits after successful processing using:
 
 consumer.commit(message=message, asynchronous=False)
 
-Used synchronous manual commits intentionally in Sprint 5 so commit completion and crash timing remain explicit and easy to reason about. Throughput optimization was intentionally deferred.
+Used synchronous commits intentionally for Sprint 5 so the relationship between processing, commit completion, crash timing, and replay remains explicit and easy to reason about. No throughput optimization was introduced prematurely.
 
-Refactored the existing key decoding, JSON parsing, and event logging into a small real processing function:
+Refactored the existing message-decoding and logging logic into a small processing function:
 
 process_message(message, client_id)
 
-This keeps the consumer flow visible and simple without adding a processor framework, class hierarchy, retry abstraction, or other premature structure.
+The processing function contains the existing key decoding, JSON parsing, and event logging behavior.
 
-The real consumer flow is now conceptually:
+Kept the reliable-processing flow visible and simple:
+
+poll
+
+process_message
+
+commit
+
+No class hierarchy, processor abstraction, framework, retry system, or other premature abstraction was introduced.
+
+Added deliberate failure injection at the three Sprint 5 positions required by the Master Guide:
+
+before processing
+
+after processing but before commit
+
+after commit
+
+Added CLI-controlled boolean flags using argparse action="store_true" rather than type=bool:
+
+--crash-before-processing
+
+--crash-after-processing
+
+--crash-after-commit
+
+The final conceptual consumer flow is:
 
 poll
 
@@ -994,129 +1007,139 @@ manual commit
 
 optional crash after commit
 
-Implemented deliberate failure injection at all three Sprint 5 positions required by the Master Guide:
-
-before processing
-
-after processing but before commit
-
-after commit
-
-Added CLI-controlled failure flags using argparse action="store_true":
-
---crash-before-processing
-
---crash-after-processing
-
---crash-after-commit
-
-At-Least-Once Verification Evidence
+At-Least-Once Verification
 
 Used a dedicated consumer group for the Sprint 5 failure experiment:
 
 sprint5-at-least-once
 
-First ran the consumer normally so the group established a real committed checkpoint.
+First ran the consumer without failure injection so the group established a real committed checkpoint.
 
-Observed successfully processed records on Partition 2 including offsets 16 and 17.
+Observed a successfully processed record on:
 
-Then ran the same consumer group with:
+partition=2
 
---crash-after-processing
+offset=16
 
-Observed the consumer process and print the Kafka record at:
+A later normal record was also processed at offset 17 before that consumer run was stopped.
+
+Then ran the same group with --crash-after-processing.
+
+Observed the consumer process and print:
 
 partition=2
 
 offset=18
 
-The consumer then terminated deliberately with:
+and then terminate deliberately with:
 
 RuntimeError: Crash after processing
 
-The crash occurred after process_message() and before consumer.commit(), so the offset for that processed record had not been committed.
+Because the crash occurred after process_message() and before consumer.commit(), the new offset had not been committed.
 
-Restarting the same consumer group without producing a new record demonstrated replay of the uncommitted Kafka record. This provides the Sprint 5 evidence that processing before commit can cause the same record to be delivered again after a crash.
+Restarting the same consumer group without producing a new record demonstrated replay of the uncommitted record, providing the required evidence that processing before commit can cause the same Kafka record to be delivered again after a crash.
 
-The experiment therefore demonstrated the core at-least-once tradeoff used by the project:
+This verified the core at-least-once behavior required by Sprint 5:
 
-processing can happen more than once
+processing may happen more than once
 
-an uncommitted record can replay after restart
+an uncommitted record is replayable after restart
 
-duplicate processing is possible
+possible duplicate processing is accepted in preference to silently losing the event
 
-possible duplicates are accepted in preference to silently losing an event
+Clarified that the project is not claiming exactly-once semantics.
 
-The project does not claim exactly-once semantics.
+Also clarified that event_id values from separate deterministic producer runs can repeat because of the deterministic generator design. For the Kafka replay experiment, partition plus offset is therefore the strongest identity for proving that the same Kafka record was replayed.
 
-Clarified that deterministic producer runs can reuse logical event_id values. For the replay experiment, Kafka partition plus offset is therefore the strongest record identity for proving replay of the same Kafka record.
+Avoided turning the Sprint 5 learning into repeated terminal experiments once the core replay behavior was understood and demonstrated.
 
-The additional before-processing and after-commit failure injection points were implemented in the real consumer so the failure model is explicit. Repetitive terminal experiments were intentionally not performed after the core replay behavior and semantics were already understood and the Definition of Done evidence had been obtained.
+The additional before-processing and after-commit failure points remain available in the real consumer implementation for the required failure model, but no unnecessary sequence of repetitive manual experiments was performed after the semantics were understood.
 
-Sprint 5 Testing and Verification
+Testing and Verification
 
-An initial test run with:
+Ran the project test suite initially with:
 
 python -m pytest -q
 
-failed during collection because of the already-known Sprint 3 package/import-path inconsistency:
+This exposed the already-known repository import-path inconsistency from the Sprint 3 producer layout:
 
 tests import src.producer.generator
 
 src/producer/generator.py imports contracts.events as a package rooted at src
 
-Observed error:
+The initial test collection therefore failed with:
 
 ModuleNotFoundError: No module named 'contracts'
 
-This was not introduced by Sprint 5 and did not indicate a reliability regression. No import/package refactor was performed because cleanup remains outside the current scope and there was no blocking red flag.
+No import refactor was performed because this is an existing repository-layout issue and was not a Sprint 5 reliability bug or a sufficient reason for scope expansion.
 
-The full existing test suite was then run using the repository-compatible src-root invocation:
+Ran the suite using the repository's compatible src-root invocation:
 
 PYTHONPATH=src python -m pytest -q
 
 All tests passed.
 
-Sprint 5 Documentation Decision
+Documentation Decision
 
-PROJECT_MASTER_GUIDE.md suggests recording the failure experiment in something such as docs/failure-semantics.md.
+PROJECT_MASTER_GUIDE.md suggests documenting the failure experiment in something such as docs/failure-semantics.md.
 
-A separate failure-semantics document was intentionally not created. The project currently records implementation progress, learning evidence, decisions, and sprint verification in DAILY_REPORT.md and PROJECT_STATE.md.
+A separate failure-semantics document was intentionally not created because it would duplicate information already understood and recorded in the project progress documents.
 
-Separate documentation files should be added only when they provide real ongoing project or portfolio value rather than mechanically documenting every learned concept.
+The project documentation policy for the current development stage remains:
 
-Sprint 5 Definition of Done Status
+DAILY_REPORT.md records what was done, learned, verified, and decided during the work.
 
-COMPLETE and VERIFIED.
+PROJECT_STATE.md records the official sprint status, evidence, current repository state, and next required work.
 
-The student can explain why commit timing matters.
+Separate documentation files should be created only when they provide an actual ongoing project or portfolio benefit rather than documenting every learned concept mechanically.
 
-The difference between at-most-once and at-least-once processing is understood.
+This keeps documentation useful and avoids documentation sprawl.
 
-The student can explain why processing before commit can create duplicate processing.
+Learning Workflow Adjustments
 
-The student can explain why committing before processing can create message loss.
+Do not turn a concept that is already understood into a long series of terminal copy/paste experiments.
 
-Automatic commits are disabled.
+Use the minimum real experiment required to establish the new behavior and satisfy the Definition of Done.
 
-Manual commits occur only after successful processing.
+Prefer evolving the real project code over disposable experiments when the real implementation can demonstrate the concept safely.
 
-Failure injection exists before processing, after processing/before commit, and after commit.
+Preserve learner-written core Python logic while providing incidental configuration or mechanical syntax directly when appropriate.
 
-Replay after a crash before commit was demonstrated with the real Kafka consumer.
+Do not introduce abstractions merely because the code could be made more generic. Keep the implementation aligned with the current sprint's learning objective.
 
-No exactly-once claim exists.
+Do not create a separate documentation file for every concept. Record implementation progress and sprint evidence in DAILY_REPORT.md and PROJECT_STATE.md unless a dedicated document has clear future value.
 
-Deduplication was not implemented prematurely.
+Sprint Result
 
-Parquet and Kafka transactions were not introduced.
+Sprint 5 — Manual Offsets and At-Least-Once Semantics is COMPLETE and VERIFIED.
 
-The existing test suite passes with the repository-compatible PYTHONPATH=src invocation.
+The Sprint 5 Definition of Done is satisfied in practice:
 
-Do not repeat Sprint 5 crash/restart verification in the next conversation unless repository inspection reveals a real regression or missing implementation.
+the student can explain why commit timing matters
 
-Sprint 5 Repository Notes
+the student understands the difference between at-most-once and at-least-once processing
+
+the student can explain why processing before commit can create duplicate processing
+
+the student can explain why committing before processing can create message loss
+
+automatic commits are disabled
+
+manual commits occur only after successful processing
+
+failure injection exists before processing, after processing/before commit, and after commit
+
+replay after a crash before commit was demonstrated with the real Kafka consumer
+
+no exactly-once claim exists
+
+deduplication was not implemented prematurely
+
+Parquet, Kafka transactions, and later-sprint components were not introduced
+
+the project test suite passes with the repository-compatible PYTHONPATH=src invocation
+
+Current Repository Notes
 
 Sprint 5 modified:
 
@@ -1134,95 +1157,110 @@ process_message()
 
 --crash-after-commit
 
-The existing producer/package import-path inconsistency remains intentionally unchanged. Compatible invocations continue to use src as the package root where required, including:
+The existing producer/package import-path inconsistency remains intentionally unchanged. The compatible producer/test invocation continues to use src as the package root where required, for example:
 
 PYTHONPATH=src python -m producer.app
 
 PYTHONPATH=src python -m pytest -q
 
-Do not perform an import/package refactor solely for cleanup unless a later sprint exposes a genuine blocking problem or red flag.
+No import/package refactor should be performed solely for cleanup unless a later sprint exposes a genuine blocking problem or red flag.
 
-Sprint 6 Objective
+Next Session
 
-Ensure poison messages neither crash the consumer forever nor disappear silently.
+Begin Sprint 6 — Validation Failures and DLQ.
 
-Sprint 6 Status
+Before implementation, read the exact Sprint 6 scope and Definition of Done from PROJECT_MASTER_GUIDE.md and inspect the actual updated repository.
 
-COMPLETE and VERIFIED.
+Start with the new concepts before code:
 
-What Sprint 6 Completed
+poison messages
 
-Resolved the pre-existing DLQ naming inconsistency before creating any topic.
+DLQ pattern
 
-Earlier frozen project decision in this state:
+recoverable vs non-recoverable failures
+
+why malformed or invalid event data must not crash the consumer forever
+
+why DLQ is not a generic exception bucket
+
+preserving source Kafka metadata for debugging
+
+Do not jump ahead to Parquet, DuckDB, deduplication, schema evolution, retries, or later-sprint infrastructure.
+
+Before creating the DLQ topic, resolve the existing documentation naming inconsistency between the earlier frozen project name orders.events.dlq.v1 and the Sprint 6 Master Guide text order-events-dlq-v1. Do not create two DLQ topics and do not silently choose a new naming convention without reconciling the project documents first.
+2026-08-25 — Sprint 6
+
+Session Goal
+
+Complete Sprint 6 — Validation Failures and DLQ — using the real consumer implementation, ensure poison messages neither crash the consumer forever nor disappear silently, preserve enough source metadata for debugging, and perform only the minimum real Kafka verification required by the Sprint 6 Definition of Done.
+
+Completed
+
+Inspected the actual uploaded repository ZIP before implementation and read PROJECT_MASTER_GUIDE.md, LEARNING_PROFILE.md, PROJECT_STATE.md, and DAILY_REPORT.md in full.
+
+Confirmed from PROJECT_STATE.md that Sprint 0 through Sprint 5 were COMPLETE and VERIFIED and that no completed-sprint verification needed to be repeated.
+
+Reviewed the exact Sprint 6 scope and Definition of Done from PROJECT_MASTER_GUIDE.md.
+
+Resolved the existing DLQ topic naming inconsistency before creating any topic.
+
+The earlier frozen project decision in PROJECT_STATE.md defines:
 
 orders.events.dlq.v1
 
-Alternate name appearing in the Sprint 6 text of PROJECT_MASTER_GUIDE.md:
+The Sprint 6 text in PROJECT_MASTER_GUIDE.md also contained the alternate name:
 
 order-events-dlq-v1
 
-The project preserved the earlier frozen dotted naming convention already used by the main topic:
+The project already uses the canonical dotted naming convention for the main topic:
 
 orders.events.v1
 
-Canonical DLQ topic for the current design:
+Therefore the existing frozen project decision was preserved and the single canonical DLQ topic name for the current design is:
 
 orders.events.dlq.v1
 
-Only one DLQ topic was created. No second naming convention was introduced.
+No second DLQ topic was created and no new naming convention was introduced.
 
-Learned and clarified the Sprint 6 reliability concepts before implementation:
-
-DLQ pattern
+Learned and clarified the new Sprint 6 concepts before connecting the implementation:
 
 poison messages
 
 validation failures
 
+DLQ pattern
+
 recoverable vs non-recoverable failures
 
-preserving source Kafka metadata
+why invalid event data should not be retried forever
 
-why invalid data and infrastructure failures are different categories
+why infrastructure failures and bad data are different failure categories
 
-why a DLQ must not become a generic exception bucket
+why DLQ must not become a generic except Exception bucket
 
-why source offsets can be committed only after the poison record is safely published to the DLQ
+why source Kafka metadata must be preserved for debugging
+
+why the source offset can be committed only after DLQ publication is confirmed successful
 
 Clarified the poison-message failure mode:
 
-Kafka can successfully deliver a record whose payload can never satisfy the application contract.
+A Kafka record can be delivered successfully by Kafka while its payload is permanently invalid for the application contract.
 
-Retrying the same malformed or permanently invalid record does not make it valid.
+Retrying the same malformed or contract-invalid record cannot make the payload become valid.
 
-Without a safe poison-message path, such a record can repeatedly fail and block later valid records on the same partition.
+Without a safe poison-message path, an invalid record can repeatedly fail and block following valid records on the same partition.
 
-Sprint 6 Implementation
+Connected the existing Sprint 2 Pydantic contract layer to the real Sprint 5 consumer.
 
-Modified the real consumer in:
+Updated process_message(message, client_id) so incoming Kafka values are validated through the existing event_adapter rather than only parsed with json.loads().
 
-src/consumer/app.py
-
-Connected the Sprint 2 Pydantic event contract layer to the real consumer.
-
-The consumer now validates incoming Kafka values through:
+The consumer now uses:
 
 event_adapter.validate_json(message.value())
 
-rather than relying only on json.loads().
+This combines JSON parsing with the real versioned event-contract validation and returns the appropriate validated Pydantic event model.
 
-This means the consumer now checks both:
-
-valid JSON syntax
-
-and
-
-valid event contract semantics
-
-The returned value is the correct Pydantic event model selected by the existing event_type discriminated union.
-
-Updated event field access from dictionary indexing to Pydantic model attributes for:
+Updated event field access from dictionary indexing to Pydantic-model attribute access for:
 
 event_id
 
@@ -1230,23 +1268,23 @@ event_type
 
 order_id
 
+This means the consumer now distinguishes between syntactically valid JSON and an event that is actually valid according to the project contract.
+
 Added explicit Pydantic ValidationError handling for poison data.
 
-The DLQ path intentionally catches only ValidationError rather than using a generic:
+The consumer catches only ValidationError for the DLQ path rather than using a broad:
 
 except Exception
 
-This preserves the distinction between permanently invalid event data and unrelated application/infrastructure failures.
+This preserves the Sprint 6 distinction between invalid event data and unrelated application/infrastructure failures.
 
 Added the canonical DLQ topic constant:
 
 orders.events.dlq.v1
 
-Added a confluent-kafka Producer inside the consumer application so invalid source records can be published to the DLQ.
+Added a confluent-kafka Producer to the consumer application so invalid source records can be published to the DLQ.
 
-Implemented:
-
-build_dlq_record(message, error)
+Implemented build_dlq_record(message, error).
 
 The DLQ record preserves:
 
@@ -1262,23 +1300,27 @@ source_offset
 
 failed_at
 
-The original payload is decoded using UTF-8 with errors="replace" so malformed payloads remain inspectable instead of causing a second decoding failure while creating the DLQ record.
+The original payload is decoded with UTF-8 using errors="replace" so even malformed or non-decodable input can still be represented safely for debugging.
 
-The failure timestamp is stored as an ISO 8601 UTC timestamp.
+The failure timestamp is recorded in UTC using an ISO 8601 timestamp.
 
-Implemented:
+Implemented publish_to_dlq(producer, dlq_record).
 
-publish_to_dlq(producer, dlq_record)
+The DLQ record is serialized to JSON and published to orders.events.dlq.v1.
 
-The DLQ record is serialized to JSON and published to:
+Added delivery confirmation using a confluent-kafka delivery callback.
 
-orders.events.dlq.v1
+The callback records either:
 
-Added a confluent-kafka delivery callback so DLQ publication is not treated as successful merely because produce() accepted the record into the local producer queue.
+successful delivery confirmation
 
-Used producer.flush() to wait for outstanding delivery work.
+or
 
-The helper raises RuntimeError when:
+a delivery error
+
+Used producer.flush() to wait for outstanding DLQ delivery work to complete before allowing the source record to be committed.
+
+Added explicit failure checks so publish_to_dlq() raises RuntimeError when:
 
 DLQ publication does not complete
 
@@ -1286,7 +1328,9 @@ Kafka reports a delivery error
 
 delivery is not confirmed
 
-The invalid-record flow is now:
+Connected the DLQ path to the existing manual-offset consumer flow.
+
+The resulting invalid-record flow is:
 
 poll
 
@@ -1316,49 +1360,49 @@ manual synchronous source commit
 
 optional Sprint 5 crash-after-commit injection
 
-The critical reliability ordering is:
+The critical source/DLQ ordering is now:
 
 validation fails
 
-DLQ publication attempted
+DLQ publication is attempted
 
-DLQ delivery confirmed
+DLQ delivery is confirmed
 
-source offset committed
+only then is the source offset committed
 
-If DLQ publication fails, the exception occurs before consumer.commit(), so the original source offset is not committed.
+If publish_to_dlq() fails, its exception occurs before consumer.commit(), so the source offset is not committed.
 
-This preserves the Sprint 5 at-least-once safety principle and prevents a poison record from disappearing when the quarantine path itself has an infrastructure failure.
+This preserves the existing at-least-once safety principle from Sprint 5: an infrastructure failure while trying to quarantine bad data must not silently make the original Kafka record disappear.
 
-No generic retry framework was added.
+No generic retry framework was introduced.
 
-No automatic DLQ replay service was added.
+No automatic DLQ replay service was introduced.
 
-No DLQ UI was added.
+No DLQ UI was introduced.
 
-No Parquet, DuckDB, deduplication, schema evolution, Kafka transactions, or later-sprint infrastructure was introduced.
+No Parquet, DuckDB, deduplication, schema-evolution system, Kafka transaction layer, or later-sprint infrastructure was introduced.
 
-Sprint 6 Verification Evidence
+Sprint 6 Verification
 
-Created exactly one DLQ topic:
+Created exactly one DLQ topic using the resolved canonical name:
 
 orders.events.dlq.v1
 
-Local topic configuration used for Sprint 6:
+The topic was created locally with:
 
-Partition count: 1
+1 partition
 
-Replication factor: 1
+replication factor 1
 
-Used the dedicated verification consumer group:
+Used a dedicated consumer group for the Sprint 6 verification:
 
 sprint6-verification
 
-Consumer client id:
+Used the client id:
 
 sprint6-consumer
 
-The verification consumer was assigned all three source partitions:
+The consumer was assigned all three source partitions:
 
 orders.events.v1[0]
 
@@ -1366,15 +1410,15 @@ orders.events.v1[1]
 
 orders.events.v1[2]
 
-Performed one focused Definition-of-Done verification sequence containing exactly three invalid records followed by one valid record.
+Performed one focused verification sequence containing exactly the three required invalid-record cases followed by one valid event.
 
 All four records used the same Kafka key:
 
 order-sprint6
 
-This intentionally kept the verification sequence on the same partition so the experiment directly proved that poison data did not permanently block a valid record behind it.
+This intentionally kept all four records on the same source partition so the experiment could directly prove that poison data does not permanently block a later valid record in that partition.
 
-Observed:
+Observed source records:
 
 partition=0 offset=2367
 
@@ -1388,11 +1432,9 @@ DLQ delivery confirmed
 
 source record committed
 
-Observed:
-
 partition=0 offset=2368
 
-valid JSON with missing required payload.customer_id
+valid JSON but missing required payload.customer_id
 
 Result:
 
@@ -1401,8 +1443,6 @@ published to DLQ
 DLQ delivery confirmed
 
 source record committed
-
-Observed:
 
 partition=0 offset=2369
 
@@ -1416,8 +1456,6 @@ DLQ delivery confirmed
 
 source record committed
 
-Observed immediately after the three poison records:
-
 partition=0 offset=2370
 
 valid order_created event
@@ -1428,9 +1466,9 @@ order_id=order-sprint6
 
 Result:
 
-processed normally by the main consumer
+processed normally by the main consumer after the three poison records
 
-The real consumer output showed:
+The consumer output directly showed:
 
 DLQ record published and source committed: partition=0 offset=2367
 
@@ -1440,61 +1478,79 @@ DLQ record published and source committed: partition=0 offset=2369
 
 consumer=sprint6-consumer topic=orders.events.v1 partition=0 offset=2370 key=order-sprint6 event_id=33333333-3333-3333-3333-333333333333 event_type=order_created order_id=order-sprint6
 
-Consumed exactly three records from orders.events.dlq.v1 and confirmed that each record preserved the required debugging metadata.
+Consumed exactly three records from orders.events.dlq.v1 and verified that each contained the required debugging metadata.
 
-DLQ record for source offset 2367 contained the malformed original payload and a Pydantic json_invalid error.
+DLQ record 1 preserved the malformed original payload and a Pydantic json_invalid validation error.
 
-DLQ record for source offset 2368 contained the original JSON and a missing-field error for:
-
-order_created.payload.customer_id
-
-DLQ record for source offset 2369 contained the original JSON and a literal validation error showing that schema_version must be 1 and the supplied value was 2.
-
-Each DLQ record contained:
-
-original_payload
-
-validation_error
+Its source metadata showed:
 
 source_topic=orders.events.v1
 
 source_partition=0
 
-source_offset
+source_offset=2367
 
-failed_at
+DLQ record 2 preserved the original JSON and a Pydantic missing-field error for:
 
-The verification therefore demonstrated this real same-partition sequence:
+order_created.payload.customer_id
+
+Its source metadata showed:
+
+source_topic=orders.events.v1
+
+source_partition=0
+
+source_offset=2368
+
+DLQ record 3 preserved the original JSON and a Pydantic literal validation error showing that schema_version must be 1 and the supplied value was 2.
+
+Its source metadata showed:
+
+source_topic=orders.events.v1
+
+source_partition=0
+
+source_offset=2369
+
+All three DLQ records also contained failed_at timestamps in UTC ISO 8601 form.
+
+The verification therefore demonstrated the full required poison-message behavior on one ordered partition:
 
 malformed JSON
-→ DLQ
+
+-> DLQ
 
 missing required field
-→ DLQ
+
+-> DLQ
 
 unsupported schema version
-→ DLQ
+
+-> DLQ
 
 following valid event
-→ processed normally
 
-This proved that invalid events are traceable, poison records do not create an infinite processing loop, and valid records behind poison data continue to flow.
+-> processed normally
 
-Sprint 6 Testing and Verification
+This directly proved that invalid events are traceable, poison data does not create an infinite processing loop, and valid records behind poison data continue to flow.
 
-A plain test invocation:
+Testing and Verification
+
+Ran the project suite first with:
 
 python -m pytest -q
 
-reproduced the already-known package/import-path inconsistency:
+This reproduced the already-known repository import-path inconsistency:
 
 ModuleNotFoundError: No module named 'contracts'
 
-This was not introduced by Sprint 6 and did not indicate a new consumer/DLQ regression.
+The failure occurred during test collection because tests import src.producer.generator while producer code imports contracts.events with src as the package root.
 
-No import/package refactor was performed because the project already has a documented repository-compatible invocation and there is still no blocking red flag that justifies scope expansion.
+This is the same existing repository-layout issue already documented before Sprint 6 and is not a new Sprint 6 regression.
 
-The full existing test suite was run with:
+No import refactor was performed because there is still no real blocking problem or red flag that justifies scope expansion.
+
+Ran the suite with the repository-compatible invocation:
 
 PYTHONPATH=src python -m pytest -q
 
@@ -1506,41 +1562,65 @@ A repeated run also passed:
 
 16 passed in 0.03s
 
-No additional Sprint 4 or Sprint 5 verification was repeated.
+No additional terminal experiments were performed after the Sprint 6 Definition of Done was demonstrated.
 
-No extra terminal experiment matrix was performed after the Sprint 6 Definition of Done was demonstrated.
+Learning Workflow Adjustments
 
-Sprint 6 Definition of Done Status
+When introducing a new coding concept, explain the concept and the required mental model first, then provide the complete code for that implementation step in one piece, and only afterward explain the code line by line or section by section.
 
-COMPLETE and VERIFIED.
+Do not construct a new function incrementally across several messages when the learner does not yet understand the whole concept. A complete implementation followed by explanation is clearer and avoids unnecessary cognitive overhead.
 
-Invalid contract events are traceable in orders.events.dlq.v1.
+Continue using only the minimum real terminal verification required by the Definition of Done. Do not expand a completed proof into a large matrix of repetitive experiments.
 
-Malformed JSON is quarantined instead of creating a permanent processing loop.
+Keep distinguishing data-quality failures from infrastructure/application failures. Do not use broad exception handling merely to make the consumer continue running.
 
-Missing required contract fields are quarantined.
+Continue preserving learner-written core Python logic while providing mechanical configuration, shell syntax, and low-value plumbing directly when appropriate.
 
-Unsupported schema versions are quarantined.
+Documentation Decision
 
-DLQ records preserve enough original source data and Kafka metadata to debug the failure.
+No separate DLQ design document was created.
 
-The source offset is committed only after confirmed DLQ publication.
+Sprint progress, implementation decisions, and verification evidence remain recorded in:
 
-A DLQ publication failure occurs before the source commit and therefore cannot silently discard the source record.
+DAILY_REPORT.md
 
-Only Pydantic ValidationError is routed through the poison-data DLQ path; the implementation does not use a generic except Exception bucket for invalid-data handling.
+PROJECT_STATE.md
 
-Three poison records on the same partition did not prevent the valid record immediately behind them from being processed.
+A separate document should be introduced only if it has a real future operational, architectural, or portfolio purpose.
 
-No generic retry framework, replay service, Parquet sink, DuckDB layer, deduplication, or other later-sprint work was introduced.
+Sprint Result
 
-The existing project test suite passes with the repository-compatible PYTHONPATH=src invocation.
+Sprint 6 — Validation Failures and DLQ is COMPLETE and VERIFIED.
 
-Do not repeat Sprint 6 poison-message/DLQ verification in the next conversation unless repository inspection reveals a real regression, missing implementation, or an unproven Definition of Done requirement.
+The Sprint 6 Definition of Done is satisfied in practice:
 
-Sprint 6 Repository Notes
+invalid contract events are traceable in orders.events.dlq.v1
 
-Sprint 6 modified:
+malformed JSON is quarantined rather than crashing the consumer indefinitely
+
+missing required contract fields are quarantined
+
+unsupported schema versions are quarantined
+
+DLQ records preserve the original payload, validation error, source topic, source partition, source offset, and failure timestamp
+
+source offsets are committed only after confirmed DLQ publication
+
+DLQ publication failure occurs before the source commit and therefore cannot silently discard the source record
+
+only ValidationError is routed through the poison-data DLQ path; the implementation does not use a generic except Exception DLQ bucket
+
+three poison records on the same partition did not prevent the following valid event from being processed
+
+there is no infinite retry loop for records that cannot become valid
+
+no generic retry framework, replay service, Parquet sink, DuckDB layer, deduplication, or other later-sprint work was introduced
+
+the full existing project test suite passes using the repository-compatible PYTHONPATH=src invocation
+
+Current Repository Notes
+
+Sprint 6 modifies the real consumer path in:
 
 src/consumer/app.py
 
@@ -1564,61 +1644,155 @@ manual source commit after successful normal processing
 
 manual source commit after confirmed DLQ publication for invalid contract data
 
-The existing package/import-path inconsistency remains intentionally unchanged.
+The existing import/package-layout inconsistency remains intentionally unchanged.
 
-Repository-compatible commands continue to use src as the package root where required, including:
+Continue using the repository-compatible commands where required, including:
 
 PYTHONPATH=src python -m producer.app
 
 PYTHONPATH=src python -m pytest -q
 
-Do not perform an import/package refactor solely for cleanup unless a later sprint exposes a genuine blocking problem or red flag.
+Do not perform a package/import refactor solely for cleanup unless a future sprint exposes a genuine blocking issue.
 
-Sprint 7 — Micro-Batched Parquet Sink
+Next Session
 
-Status
+Update PROJECT_STATE.md so Sprint 6 is officially recorded as COMPLETE and VERIFIED and the current step advances to Sprint 7.
 
-COMPLETE and VERIFIED.
+Then begin Sprint 7 — Micro-Batched Parquet Sink only after inspecting the updated repository and reading PROJECT_MASTER_GUIDE.md, LEARNING_PROFILE.md, PROJECT_STATE.md, and DAILY_REPORT.md.
 
-Sprint 7 Objective
+Start Sprint 7 with the new concepts before implementation:
 
-Replace temporary processing with durable analytical storage while learning micro-batching, Parquet, file publishing, and commit boundaries.
+Parquet
 
-What Sprint 7 Learned
+columnar storage
 
-Parquet as a durable analytical file format.
+micro-batching
 
-Columnar storage and why it is appropriate for analytical workloads.
+small-files problem
 
-Micro-batching and why one-file-per-event creates a small-files problem.
+atomic local file publishing
 
-Stable analytical schemas across heterogeneous event types.
+relationship between durable output and Kafka offset commits
 
-The difference between Kafka partitions and Parquet/data partitions.
+Do not jump ahead to object storage, Iceberg, a compaction service, DuckDB analytics, deduplication, or benchmark-driven optimization before the Sprint 7 scope requires it.
 
-Atomic local file publishing through temporary files and rename.
+2026-08-25 — Sprint 7
 
-The relationship between durable output and Kafka offset commits.
+Session Goal
 
-The rule that Kafka committed positions represent the next offset to consume.
+Learn the storage and commit-boundary concepts required by Sprint 7, then build and verify a micro-batched Parquet sink without introducing later-sprint analytics, deduplication, exactly-once claims, object storage, or unnecessary infrastructure.
 
-Why buffered data is not yet safely processed:
+Repository / Planning Check
 
-BUFFERED != DURABLY PUBLISHED
+Started from the uploaded full repository ZIP rather than relying only on prior conversational state.
 
-And therefore:
+Read PROJECT_MASTER_GUIDE.md, LEARNING_PROFILE.md, PROJECT_STATE.md, and DAILY_REPORT.md before starting implementation.
 
-Kafka offsets must not advance until the corresponding batch has been durably published.
+Confirmed from PROJECT_STATE.md that Sprint 0 through Sprint 6 were COMPLETE and VERIFIED and that Sprint 7 — Micro-Batched Parquet Sink was the next planned sprint.
 
-Sprint 7 Implementation
+Read the exact Sprint 7 scope and Definition of Done from PROJECT_MASTER_GUIDE.md before writing code.
 
-Added:
+Confirmed the canonical Kafka topics remained:
+
+orders.events.v1
+
+orders.events.dlq.v1
+
+Confirmed the repository-compatible test invocation remained:
+
+PYTHONPATH=src python -m pytest -q
+
+The existing package/import-layout inconsistency was intentionally left unchanged because it did not block Sprint 7 and did not justify an unrelated refactor.
+
+Concepts Learned
+
+Learned and clarified the purpose of Parquet as durable analytical storage rather than a replacement for Kafka.
+
+Learned the difference between row-oriented application objects and columnar storage.
+
+Understood why Parquet is useful for analytical workloads that often scan many rows but only selected columns.
+
+Learned the small-files problem and why writing one Parquet file per Kafka event would technically work but produce a poor analytical storage layout.
+
+Learned micro-batching as the pattern:
+
+multiple Kafka records
+
+-> in-memory batch
+
+-> one or a small number of Parquet files
+
+Learned that a buffered record is not yet durable and therefore is not safe to commit in Kafka.
+
+Established the key Sprint 7 mental model:
+
+BUFFERED != PROCESSED
+
+DURABLY PUBLISHED = SAFE TO COMMIT
+
+Learned why the Parquet sink needs a stable explicit schema instead of relying on per-batch type inference.
+
+Learned that payload-specific fields can be nullable while envelope and ingestion metadata fields remain required.
+
+Learned to preserve Decimal monetary values instead of converting amount to float.
+
+Learned the difference between Kafka partitioning and filesystem / Parquet dataset partitioning.
+
+Kafka partitions remain responsible for ordering, offsets, and consumer parallelism.
+
+The initial Parquet dataset is partitioned only by:
+
+event_date
+
+Learned that event_date is derived from event occurred_at rather than ingestion time.
+
+Learned why Kafka metadata should be preserved in the analytical sink for traceability:
+
+kafka_topic
+
+kafka_partition
+
+kafka_offset
+
+ingested_at
+
+Learned that Kafka committed positions represent the next offset to consume.
+
+For example, if the highest durably published source record on a partition is offset 2377, the safe committed position is 2378.
+
+Learned atomic local file publishing using a temporary path followed by rename into the final dataset path.
+
+The intended publish boundary is:
+
+write temp file
+
+-> successful Parquet write
+
+-> atomic rename into final event_date directory
+
+-> only then Kafka offset commit
+
+Understood why a temporary or incomplete file must not appear as a final .parquet file inside the analytical dataset.
+
+Learned the failure tradeoff of at-least-once storage:
+
+a crash after durable file publication but before Kafka commit can produce duplicate raw rows on replay
+
+but committing before durable storage can cause silent data loss
+
+The project intentionally prefers possible duplicates over silent loss.
+
+No exactly-once claim was introduced.
+
+Implementation
+
+Added a new Parquet sink module:
 
 src/storage/parquet_sink.py
 
-Implemented a stable Parquet sink schema with PyArrow.
+Implemented normalization from validated Pydantic event objects into one stable analytical row shape.
 
-The analytical schema includes the shared event envelope fields:
+The normalized sink schema includes the common event envelope:
 
 event_id
 
@@ -1630,7 +1804,7 @@ occurred_at
 
 order_id
 
-It also includes the event-specific payload fields used by the current contracts:
+It also includes payload-specific nullable fields for the existing contracts, including:
 
 customer_id
 
@@ -1650,7 +1824,15 @@ carrier
 
 tracking_id
 
-It also adds ingestion / Kafka metadata:
+Used the actual current contract field names from src/contracts/events.py, including:
+
+reason
+
+carrier
+
+rather than introducing unnecessary renamed sink-only fields.
+
+Added ingestion / Kafka metadata columns:
 
 kafka_topic
 
@@ -1662,200 +1844,209 @@ ingested_at
 
 event_date
 
-The sink schema is explicit rather than inferred independently per batch so all Parquet files use a stable type layout.
+Added an explicit PyArrow schema instead of allowing each batch to infer its own types.
 
-Monetary amount remains Decimal-based and is written as an Arrow decimal type rather than being converted to float.
+Important storage types include:
 
-event_date is derived from occurred_at rather than ingestion wall-clock time.
+event_id as string
 
-Implemented event normalization so all validated Pydantic event variants become rows with the same analytical column set.
+schema_version as integer
 
-Implemented conversion from normalized Python rows to a PyArrow Table.
+occurred_at as UTC timestamp
 
-Implemented local durable publishing through:
+amount as Decimal-compatible Arrow decimal type
 
-normalized rows
--> PyArrow Table
--> data/temp temporary file
--> successful Parquet write
--> atomic rename
--> final published Parquet path
+kafka_partition as integer
 
-The final initial storage layout is:
+kafka_offset as int64
+
+ingested_at as UTC timestamp
+
+event_date as date
+
+Implemented conversion from normalized Python rows into a PyArrow Table using the stable schema.
+
+Implemented Parquet publication that:
+
+groups rows by event_date when needed
+
+writes each date group to data/temp
+
+uses collision-safe UUID-based file names
+
+writes a temporary file first
+
+publishes only after successful write by renaming into the final event_date partition directory
+
+cleans temporary files after normal Python exceptions where possible
+
+returns the final published file paths
+
+The final dataset layout follows the Sprint 7 design:
 
 data/bronze/order_events/event_date=YYYY-MM-DD/batch_<uuid>.parquet
 
-The initial dataset is partitioned only by event_date.
+Temporary work remains outside the published dataset under:
 
-No event_type, hour, customer, order, or Kafka-partition over-partitioning was introduced.
+data/temp
 
-UUID-based file names are used so publish names are collision-safe across flushes and process restarts.
-
-Temporary and incomplete work is kept under:
-
-data/temp/
-
-Published analytics data is kept separately under:
-
-data/bronze/order_events/
-
-This means incomplete temporary files are not part of the analytical dataset.
-
-Added:
+Added a new micro-batch helper:
 
 src/consumer/batch.py
 
-Implemented MicroBatch.
+The MicroBatch tracks:
 
-The batch tracks:
+normalized rows waiting for durable publication
 
-normalized rows waiting for durable storage
+the highest safe next Kafka offset for each (topic, partition)
 
-and
+batch start time
 
-the next safe Kafka offset per (topic, partition)
+max record count
 
-For example, if a durable batch contains partition 0 through offset 2377, the safe committed position is 2378.
+max wait time
 
-The micro-batch uses a clear flush policy based on:
+Configured the current consumer policy as:
 
-maximum records: 100
+MAX_BATCH_RECORDS = 100
 
-maximum wait: 5 seconds
+MAX_BATCH_WAIT_SECONDS = 5.0
 
-This prevents one-file-per-event output while also preventing a low-traffic partial batch from remaining in memory indefinitely.
+The batch can therefore flush because it reached the maximum record count or because a partial batch has waited long enough.
 
-Updated:
+The wait-time measurement uses a monotonic clock so elapsed-time decisions are not affected by wall-clock changes.
+
+Updated the real consumer path in:
 
 src/consumer/app.py
 
-Valid-event flow now behaves as:
+process_message() now returns the validated Pydantic event so it can be normalized into the analytical sink row.
+
+Valid events no longer receive an immediate source commit simply because validation and logging succeeded.
+
+The new valid-event path is conceptually:
 
 poll
+
 -> Pydantic validation
+
 -> normalize event
--> add to MicroBatch
--> flush when policy triggers
+
+-> add row to MicroBatch
+
+-> flush based on batch policy
+
 -> publish Parquet durably
--> commit safe next offsets for every Kafka partition represented in the batch
--> clear batch
 
-The consumer no longer commits every valid event immediately after temporary processing.
+-> commit safe next offsets for all relevant Kafka partitions
 
-Batch commits use explicit TopicPartition positions because a single micro-batch can contain records from multiple Kafka partitions.
+-> clear the in-memory batch
 
-The batch commit positions are tracked independently per partition.
+Implemented multi-partition offset tracking using TopicPartition objects.
 
-Sprint 7 Commit / Failure Semantics
+A single micro-batch can contain records from several Kafka partitions.
 
-The required success order is:
+After durable publication, the consumer commits the safe next offset independently for each partition represented in the batch.
 
-write temporary Parquet
--> complete successful write
--> atomically publish final file
--> commit Kafka offsets
--> clear in-memory batch
+The commit order is intentionally:
 
-The implementation intentionally does not do:
+publish_rows()
 
-commit
--> publish Parquet
+-> synchronous Kafka commit
 
-because that could silently lose data if the process failed after commit but before durable publication.
+-> batch.clear()
 
-The implementation also intentionally does not clear the batch before a successful source commit.
+If Parquet publication raises an exception, Kafka commit is not reached and the batch is not cleared.
 
-If Parquet publishing fails:
+This preserves the at-least-once safety boundary required by Sprint 7.
 
-no Kafka source commit is performed
+DLQ / Batch Interaction
 
-the pending batch is not cleared
+Identified an important interaction between the Sprint 6 DLQ flow and the new Sprint 7 delayed batch commits.
 
-therefore replay remains possible
+Before micro-batching, a poison record could be committed immediately after confirmed DLQ publication because earlier valid records had already been committed individually.
 
-The project still intentionally provides:
+With micro-batching, an earlier valid record may still exist only in RAM when a later poison record is encountered on the same partition.
 
-at-least-once semantics
+Committing the poison record immediately could advance the source position past earlier non-durable valid records and cause silent loss after a crash.
 
-It does not claim:
+The required safety rule is therefore:
 
-exactly-once semantics
-
-A failure after a Parquet file has been published but before the Kafka offset commit may cause the same logical events to be replayed and written again.
-
-That duplicate behavior is intentionally left visible for Sprint 8 rather than hidden by premature exactly-once machinery.
-
-Sprint 7 DLQ Interaction
-
-Sprint 7 introduced an important commit-boundary interaction with the existing Sprint 6 DLQ logic.
-
-A poison record must not be allowed to commit past earlier valid records from the same partition that are still only buffered in RAM.
-
-Therefore pending valid batch data must become durable before a later poison record can safely advance the partition source position through the existing DLQ path.
+if a poison record arrives while a valid batch is pending, make the earlier valid batch durable and commit its safe positions before allowing the later poison source record to advance the partition position.
 
 The canonical DLQ topic remains:
 
 orders.events.dlq.v1
 
-No DLQ replay service or generic retry framework was introduced.
+No DLQ replay service, generic retry framework, Kafka transactions, or exactly-once layer was added.
 
-Sprint 7 Tests
+Testing
 
-Added:
+Added Sprint 7 storage / batching tests in:
 
 tests/test_parquet_sink.py
 
 The Sprint 7 tests verify:
 
-successful publish creates readable Parquet
+successful publication creates a readable Parquet file
 
 published Parquet uses the expected stable schema
 
-Kafka metadata is preserved in the analytical rows
+written rows preserve expected values such as Kafka offsets and order IDs
 
-file names are collision-safe
+repeated publication uses different collision-safe file names
 
-next offsets are tracked independently per Kafka partition
+MicroBatch tracks the next offset independently per Kafka partition
 
-10,000 events with a 100-record batch size do not create one file per event
+10,000 input events with a 100-record batch size produce 100 Parquet files rather than 10,000 files
 
-temporary / incomplete files stay outside the published dataset
+temporary / incomplete files under data/temp are outside the published analytical dataset
 
-injected Parquet write failure does not call Kafka commit
+an injected Parquet publication failure occurs before source offset commit
 
-injected Parquet write failure leaves the pending batch intact
+an injected publication failure leaves the batch pending rather than clearing it
 
-The full repository-compatible test command is:
+During the failure-semantics test, an initial monkeypatch targeted an imported module name that was not the exact global lookup used by flush_batch().
+
+The test was corrected to replace the publish_rows global used directly by flush_batch(), allowing the intended failure path to be tested without modifying production behavior merely to satisfy the test.
+
+The resulting test proved the required order:
+
+publish failure
+
+-> no Kafka commit
+
+-> batch remains pending
+
+Verification
+
+Ran the full project suite with the repository-compatible command:
 
 PYTHONPATH=src python -m pytest -q
 
-Verified result after Sprint 7:
+Final result:
 
 22 passed
 
-The known package/import-path issue remains unchanged:
+No package/import refactor was required.
 
-python -m pytest -q
+Integration Verification
 
-without PYTHONPATH=src may still fail with:
+Performed one focused end-to-end Sprint 7 verification instead of a large matrix of repetitive terminal experiments.
 
-ModuleNotFoundError: No module named 'contracts'
-
-This remains a known repository/package-layout issue and was not refactored because Sprint 7 did not expose a blocking reason to expand scope.
-
-Sprint 7 Integration Verification
-
-Performed one focused end-to-end verification rather than a large terminal experiment matrix.
-
-Before the verification, generated local sink output was cleared with:
+Cleaned only generated local Parquet output before the experiment:
 
 rm -rf data/bronze data/temp
 
-Started the consumer with:
+Started a dedicated Sprint 7 consumer with:
 
-PYTHONPATH=src python -m consumer.app
---client-id sprint7-consumer
---group-id sprint7-verification
+client id:
+
+sprint7-consumer
+
+consumer group:
+
+sprint7-verification
 
 The consumer was assigned all three partitions:
 
@@ -1865,52 +2056,53 @@ orders.events.v1[1]
 
 orders.events.v1[2]
 
-The current consumer uses:
+Started the consumer before the producer because the current consumer configuration uses:
 
 auto.offset.reset=latest
 
-Therefore the consumer was started before the producer for the focused verification.
+Produced exactly 12 deterministic events using:
 
-Produced exactly 12 deterministic events with:
+PYTHONPATH=src python -m producer.app --event-count 12 --seed 77 --generation-rate 0
 
-PYTHONPATH=src python -m producer.app
---event-count 12
---seed 77
---generation-rate 0
-
-Producer output:
+Producer result:
 
 Successfully delivered 12 events
 
 The consumer received all 12 records across the three Kafka partitions.
 
-Observed records included:
+Observed source offsets in the batch included:
 
-partition 0 offsets 2371 through 2377
+partition 0:
 
-partition 1 offsets 6 through 7
+2371 through 2377
 
-partition 2 offsets 19 through 21
+partition 1:
 
-After the time-based batch policy triggered, the consumer printed:
+6 through 7
+
+partition 2:
+
+19 through 21
+
+After the batch wait policy triggered, the consumer printed:
 
 Batch published and committed: records=12 files=1 positions=orders.events.v1[0]=2378, orders.events.v1[1]=8, orders.events.v1[2]=22
 
-This verified next-offset commit semantics directly:
+This directly verified the intended next-offset semantics:
 
-partition 0 last durable record offset 2377 -> committed position 2378
+partition 0 last durable offset 2377 -> committed position 2378
 
-partition 1 last durable record offset 7 -> committed position 8
+partition 1 last durable offset 7 -> committed position 8
 
-partition 2 last durable record offset 21 -> committed position 22
+partition 2 last durable offset 21 -> committed position 22
 
-Exactly one final Parquet file was created for the 12-event batch:
+The batch produced exactly one final Parquet file:
 
 data/bronze/order_events/event_date=2026-01-01/batch_4b051b80-a26a-46a1-972a-61f29f5dd2c5.parquet
 
-The event_date partition is 2026-01-01 because the deterministic producer uses that event-time date; it is intentionally not based on the wall-clock date of the verification session.
+The event_date value matched the deterministic generator event time rather than the wall-clock date of the verification session.
 
-The generated Parquet file was read back successfully with PyArrow.
+Read the generated file back with PyArrow.
 
 Observed:
 
@@ -1920,7 +2112,7 @@ rows=12
 
 total_rows=12
 
-Stored Kafka offsets were:
+The stored Kafka offsets were:
 
 6
 
@@ -1946,54 +2138,65 @@ Stored Kafka offsets were:
 
 21
 
-These offsets are not expected to form one global sequence because Kafka offsets are local to each partition.
+The offsets are not expected to form one global sequence because Kafka offsets are independent per partition.
 
-The focused experiment therefore proved the complete Sprint 7 path:
+The experiment therefore proved the complete required path:
 
 Producer
+
 -> Kafka
+
 -> Consumer
--> Pydantic validation
+
+-> validation
+
 -> normalization
--> MicroBatch
+
+-> micro-batch
+
 -> Parquet
--> durable atomic publication
--> partition-aware Kafka offset commit
 
-Sprint 7 Definition of Done Status
+-> durable publication
 
-COMPLETE and VERIFIED.
+-> partition-aware Kafka commit
 
-The required path works:
+Sprint 7 Definition of Done Verification
 
-Producer
--> Kafka
--> Consumer
--> Parquet
+Producer -> Kafka -> Consumer -> Parquet works end to end.
 
 Successful flush produces readable Parquet.
 
-Injected file write failure does not commit source offsets.
+A tested write failure does not commit source offsets.
 
-Injected file write failure does not clear the pending batch.
+A tested write failure does not clear the pending batch.
 
-Temporary / incomplete files are not treated as final analytical data.
+Temporary / incomplete files remain outside the published analytical dataset.
 
-The implementation does not use one Parquet file per event.
+The implementation does not create one file per event.
 
-The 10,000-event unit verification produced 100 Parquet files with a 100-record batch size rather than 10,000 files.
+The 10,000-event test produced 100 files with a 100-record batch size rather than 10,000 files.
 
-File names are collision-safe.
+Published file names are collision-safe through UUID-based names and are covered by tests.
 
-The initial data layout is simple and explainable:
+The initial layout is simple and explainable:
 
 data/bronze/order_events/event_date=YYYY-MM-DD/batch_<uuid>.parquet
 
-The relationship between batch durability and Kafka commit boundaries was learned, implemented, and verified.
+Batch boundaries and Kafka commit boundaries were explicitly learned and demonstrated.
 
-No silent data-loss behavior was observed in the tested sink-failure case.
+The implementation continues to provide at-least-once semantics.
 
-Sprint 7 Scope Discipline
+It does not claim exactly-once semantics.
+
+Scope Discipline
+
+Did not add DuckDB analytics.
+
+Did not add deduplication.
+
+Did not add exactly-once processing.
+
+Did not add Kafka transactions.
 
 Did not add object storage or S3.
 
@@ -2001,83 +2204,71 @@ Did not add Iceberg or Delta Lake.
 
 Did not add a compaction service.
 
-Did not add benchmark-driven optimization.
-
-Did not add Kafka transactions.
-
-Did not claim exactly-once processing.
-
-Did not add Redis or another deduplication store.
-
 Did not add Schema Registry.
 
-Did not add a DLQ replay service.
+Did not add a DLQ replay system.
 
 Did not add Kubernetes or cloud services.
 
-Did not add general DuckDB analytics.
+Did not perform benchmark-driven optimization.
 
-Did not perform an import/package refactor solely for cleanup.
+Did not refactor the known import/package-layout issue merely for cleanup.
 
-Sprint 7 Repository Notes
+Learning Summary
 
-Sprint 7 added / modified the following core files:
+Sprint 7 changed the platform from a streaming pipeline that could validate and safely consume events into a pipeline that can also persist those events in a durable analytical format.
 
-src/storage/parquet_sink.py
+The simplified result is:
 
-src/consumer/batch.py
+Producer
 
-src/consumer/app.py
+-> Kafka
 
-tests/test_parquet_sink.py
+-> Consumer
 
-The existing canonical main topic remains:
+-> Parquet
 
-orders.events.v1
+Instead of writing one file per event, the consumer groups events into small batches and writes a much smaller number of analytical files.
 
-with three partitions.
+The most important safety rule learned in the sprint is that Kafka offsets may advance only after the corresponding batch is durably published.
 
-The canonical DLQ topic remains:
+Sprint Result
 
-orders.events.dlq.v1
+Sprint 7 — Micro-Batched Parquet Sink is COMPLETE and VERIFIED.
 
-The project remains ZERO COST and local-first.
+The full project test suite currently passes with:
 
-Historical Status Snapshot Before Sprint 10
+22 passed
 
-This block is retained as historical context from the pre-Sprint-10 state. The authoritative current status is the Current Status section at the top of this file and the final Current Project Status section near the end.
+using:
 
-At this historical checkpoint:
+PYTHONPATH=src python -m pytest -q
 
-Sprint 0 — Scope Freeze, Decisions, and Bootstrap: COMPLETE and VERIFIED.
+Current Project Status
 
-Sprint 1 — Kafka Fundamentals and Local Broker: COMPLETE and VERIFIED.
+Sprint 0 — COMPLETE AND VERIFIED
 
-Sprint 2 — Versioned Event Contracts: COMPLETE and VERIFIED.
+Sprint 1 — COMPLETE AND VERIFIED
 
-Sprint 3 — Realistic Deterministic Producer: COMPLETE and VERIFIED.
+Sprint 2 — COMPLETE AND VERIFIED
 
-Sprint 4 — Partitions, Keys, and Consumer Groups: COMPLETE and VERIFIED.
+Sprint 3 — COMPLETE AND VERIFIED
 
-Sprint 5 — Manual Offsets and At-Least-Once Semantics: COMPLETE and VERIFIED.
+Sprint 4 — COMPLETE AND VERIFIED
 
-Sprint 6 — Validation Failures and DLQ: COMPLETE and VERIFIED.
+Sprint 5 — COMPLETE AND VERIFIED
 
-Sprint 7 — Micro-Batched Parquet Sink: COMPLETE and VERIFIED.
+Sprint 6 — COMPLETE AND VERIFIED
 
-Sprint 8 — Replay, Duplicate Delivery, and Deduplication: COMPLETE and VERIFIED.
+Sprint 7 — COMPLETE AND VERIFIED
 
-Sprint 9 — DuckDB Analytics: COMPLETE and VERIFIED.
+Next Session
 
-The next planned step at that checkpoint was Sprint 10 — Schema Evolution.
+Update PROJECT_STATE.md so Sprint 7 is officially recorded as COMPLETE and VERIFIED and the current step advances to Sprint 8.
 
-Sprint 8 Objective
+Then begin Sprint 8 — Replay, Duplicate Delivery, and Deduplication only after inspecting the updated repository and rereading the exact Sprint 8 scope and Definition of Done from PROJECT_MASTER_GUIDE.md.
 
-Turn duplicates into a measured, intentional, and explainable system behavior while keeping the ingestion layer explicitly at-least-once.
-
-What Sprint 8 Completed
-
-Learned and clarified the identity and delivery concepts required for duplicate handling:
+Start Sprint 8 with concepts before implementation:
 
 logical event identity
 
@@ -2087,45 +2278,176 @@ duplicate delivery
 
 replay
 
-raw / Bronze fidelity
+raw / bronze fidelity
 
-Curated semantics
+curated semantics
 
-Clarified the project data-flow model:
+Do not jump ahead to DuckDB analytics beyond what Sprint 8 explicitly requires for curated deduplication.
 
-Kafka
-= retained event transport / log
+Do not add Redis, Kafka transactions, distributed locks, exactly-once claims, or another database merely to hide duplicate raw data.
+2026-08-26 — Sprint 8
 
-MicroBatch
-= temporary in-memory grouping before durable storage
+Session Goal
 
-Parquet / Bronze
-= persistent analytical storage of captured occurrences, including legitimate duplicate occurrences
+Inspect the actual updated repository first, reread the exact Sprint 8 scope and Definition of Done, then implement only Replay, Duplicate Delivery, and Deduplication without introducing exactly-once infrastructure or unrelated analytics work.
 
-DuckDB / Curated
-= downstream analytical view that exposes one logical event per event_id
+Repository / Documentation Review
 
-The project continues to use:
+Opened and inspected the uploaded full repository ZIP before proposing implementation.
 
-at-least-once ingestion
+Read PROJECT_MASTER_GUIDE.md in full.
+
+Read LEARNING_PROFILE.md in full.
+
+Read PROJECT_STATE.md in full.
+
+Read DAILY_REPORT.md in full.
+
+Inspected the actual repository structure and the relevant implementation files, including:
+
+src/consumer/app.py
+
+src/consumer/batch.py
+
+src/storage/parquet_sink.py
+
+src/contracts/events.py
+
+src/producer/app.py
+
+src/producer/generator.py
+
+tests
+
+docker-compose.yml
+
+pyproject.toml
+
+Confirmed from PROJECT_STATE.md that Sprint 0 through Sprint 7 were COMPLETE AND VERIFIED and that the current step was Sprint 8 — Replay, Duplicate Delivery, and Deduplication.
+
+Confirmed the exact Sprint 8 Master Guide scope:
+
+producer dirty mode that can send the same logical event_id more than once
+
+failure injection after Parquet rename and before Kafka offset commit
+
+replay / duplicate raw rows under at-least-once delivery
+
+DuckDB curated deduplication based on event_id
+
+minimum duplicate metrics:
+
+raw_count
+
+unique_event_count
+
+duplicate_count
+
+verification that unique logical event IDs are preserved
+
+Confirmed the Sprint 8 architecture should continue to state:
+
+at-least-once
 
 plus downstream deduplication
 
-The project does not claim exactly-once semantics.
+and must not claim exactly-once.
 
-Sprint 8 Event Identity Red Flag and Fix
+Concepts Learned and Clarified
 
-Repository inspection before implementation found a real correctness issue in the deterministic producer.
+Learned the distinction between logical event identity, Kafka record identity, and a stored Bronze occurrence.
 
-Before Sprint 8, event_id was derived only from event_number with:
+The simplified identity model is:
+
+event_id
+
+= logical event identity
+
+(topic, partition, offset)
+
+= Kafka record identity
+
+Parquet row
+
+= one captured processing / delivery occurrence in Bronze
+
+Clarified the difference between two important duplicate sources.
+
+Producer duplicate:
+
+the same logical event_id is intentionally sent more than once, producing separate Kafka records and normally separate Kafka offsets.
+
+Replay duplicate:
+
+the same Kafka record can be processed again because the record became durable downstream but its Kafka offset was not committed before a crash.
+
+Clarified that Bronze is simply the raw analytical storage layer under:
+
+data/bronze/order_events/
+
+Bronze intentionally preserves what was received / persisted and may therefore contain duplicate logical events.
+
+Clarified that Curated is the logical cleaned view used downstream. In Sprint 8 it is a DuckDB view rather than a new materialized Parquet directory.
+
+Clarified that deduplication is not the same as taking the latest state of an entity.
+
+For this event model, a real business change should normally create a new logical event with a new event_id.
+
+A later occurrence of the same event_id is treated as another delivery / replay of the same logical event, not an UPDATE to the original event.
+
+Therefore the curated view keeps one deterministic occurrence per event_id rather than applying a generic latest-record-wins rule.
+
+Also clarified the current pipeline components in simple terms:
+
+Kafka
+
+= transport / retained event log
+
+MicroBatch
+
+= temporary in-memory grouping before durable publication
+
+Parquet
+
+= persistent analytical file format on disk
+
+The simplified current flow is:
+
+Producer
+
+-> Kafka
+
+-> Consumer
+
+-> validation
+
+-> MicroBatch
+
+-> Parquet / Bronze
+
+-> DuckDB / Curated deduplication
+
+-> future analytics
+
+RED FLAG — event_id Semantics
+
+Found a real correctness issue before implementing deduplication.
+
+The existing deterministic generator created event IDs using only:
 
 UUID(int=event_number)
 
-This meant two different deterministic datasets produced with different seeds could reuse the same event_id for different logical events.
+This meant different generator runs with different seeds could reuse the same event_id for different logical events simply because the events had the same position within their respective runs.
 
-That was not acceptable once event_id became the canonical deduplication key.
+A direct comparison showed that separate seeded runs could therefore contain matching event IDs even when the logical event contents differed.
 
-The generator was changed so event IDs are deterministic but dataset-specific using UUID5 derived from:
+This was acceptable enough for earlier demonstrations where Kafka partition + offset was used to identify replayed Kafka records, but it became a blocking correctness issue in Sprint 8 because event_id is now the canonical deduplication key.
+
+Fixed the event identity semantics in:
+
+src/producer/generator.py
+
+Added a deterministic UUID5-based event ID derived from:
 
 seed
 
@@ -2133,16 +2455,21 @@ event_number
 
 The intended semantics are now:
 
-same seed + same event number
--> same event_id
+same seed + same generated event position
 
-different seed / different logical generated event
--> different event_id
+-> same deterministic event_id
 
-intentional duplicate delivery
--> deliberately reuse the exact same event_id
+different seed / different generated logical dataset
 
-Added automated verification that event IDs from two different deterministic seeds do not overlap in the tested scenario.
+-> different event_id namespace values
+
+intentional producer duplicate
+
+-> explicitly reuse the exact same event object and event_id
+
+Avoided uuid4 because it would break deterministic generator behavior.
+
+Updated generator tests so different seeds are verified not to reuse event IDs in the tested datasets.
 
 Producer Dirty Mode
 
@@ -2150,80 +2477,91 @@ Updated:
 
 src/producer/app.py
 
-Added a focused dirty-mode capability:
+Added a small delivery-preparation helper that keeps logical event generation separate from delivery behavior.
+
+The generator continues to represent logical events.
+
+The producer can now intentionally duplicate the first generated event using:
 
 --duplicate-first-event
-
-The producer still generates the requested number of logical events, but dirty mode can deliberately send the first logical event twice.
 
 Example semantics:
 
 5 generated logical events
--> 6 Kafka deliveries
--> 5 unique event_ids
--> 1 intentional producer duplicate
 
-The duplicate is created at the delivery layer rather than inside the generator so the generator continues to represent logical business events while the producer can simulate duplicate delivery behavior.
+-> 6 Kafka deliveries
+
+-> 5 unique event_ids
+
+This keeps the duplicate as a transport / delivery behavior rather than pretending that two separate logical events occurred.
 
 Added:
 
 tests/test_producer_app.py
 
-The producer test verifies:
+The producer dirty-mode test verifies:
 
-requested logical event count remains unchanged
+5 generated events remain 5 logical events
 
-delivery count increases by one in dirty mode
+delivery list grows to 6 records
 
-the duplicated records reuse the same event_id
+the duplicated records share the same event_id
 
-unique logical event count remains unchanged
+unique event_id count remains 5
 
 Producer Duplicate Integration Verification
 
-Performed one focused Kafka / Parquet verification for intentional producer duplicates.
+Started Kafka after initially observing localhost:9092 connection-refused errors while the broker was not running.
 
-Started a dedicated consumer group before the producer because the current consumer uses:
+Then ran a focused real integration verification with:
 
-auto.offset.reset=latest
+consumer client id:
 
-Ran the producer with:
+sprint8-duplicate-consumer
 
---event-count 5
+consumer group:
 
---seed 808
+sprint8-producer-duplicate-verification
 
---generation-rate 0
+The dirty producer was run with:
+
+5 generated events
+
+seed 808
+
+generation rate 0
 
 --duplicate-first-event
 
-Producer output confirmed:
+Producer result:
 
 Dirty mode enabled: duplicating event_id=ef70f5fd-1add-5b5a-b388-a08956c16075
 
 Successfully delivered 6 events
 
-The consumer received six Kafka records and published them in one durable batch.
+The consumer received six Kafka records and published one six-row Parquet batch.
 
-The duplicated logical event was observed at two different Kafka offsets:
+The duplicated logical event appeared as two distinct Kafka records in the same Kafka partition:
 
-orders.events.v1 partition 2 offset 22
-
-event_id=ef70f5fd-1add-5b5a-b388-a08956c16075
-
-orders.events.v1 partition 2 offset 23
+partition 2 offset 22
 
 event_id=ef70f5fd-1add-5b5a-b388-a08956c16075
 
-This proves the producer-duplicate distinction:
+partition 2 offset 23
 
-same logical event_id
+event_id=ef70f5fd-1add-5b5a-b388-a08956c16075
 
-different Kafka record identity / offset
+The consumer durable flush reported:
 
-The resulting Parquet file was read successfully.
+records=6
 
-Observed duplicate metrics:
+files=1
+
+and committed the safe next offsets after publication.
+
+The resulting Parquet file was read back with PyArrow.
+
+Observed metrics:
 
 raw_count=6
 
@@ -2231,66 +2569,81 @@ unique_event_count=5
 
 duplicate_count=1
 
-This directly verifies that Bronze can intentionally contain duplicate logical events.
+This directly proved the producer-duplicate case:
+
+5 logical events
+
+-> 6 Kafka records
+
+-> 6 Bronze rows
+
+-> 5 unique event IDs
+
+-> 1 intentional duplicate
 
 Replay Failure Boundary
 
-Updated:
+Inspected the existing Sprint 7 flush ordering in:
 
 src/consumer/app.py
 
-Added the focused failure hook:
+The existing safe order was already:
+
+publish_rows()
+
+-> Kafka commit
+
+-> batch.clear()
+
+The older crash hooks were not sufficient for the Sprint 8 failure scenario:
+
+--crash-before-processing
+
+fails before processing / publication
+
+--crash-after-processing
+
+fails after adding the row to memory but before durable Parquet publication
+
+--crash-after-commit
+
+fails after the Kafka offset is already safe
+
+Added a new precise failure-injection flag:
 
 --crash-after-publish-before-commit
 
-The hook is located at the required Sprint 8 boundary:
+The new failure point is intentionally:
 
 publish_rows(rows)
--> durable Parquet publication succeeds
+
+-> Parquet is durable
+
 -> injected crash
--> Kafka source offsets are not committed
 
-This models the classic at-least-once replay window:
+-> Kafka commit is not reached
 
-Parquet remembers the captured occurrence
+-> batch.clear() is not reached
 
-Kafka consumer-group progress does not advance
+This creates exactly the at-least-once replay window required by Sprint 8.
 
-After restart with the same group, Kafka can deliver the uncommitted record again
-
-The replayed occurrence can therefore be written again to Bronze
-
-This is intentional at-least-once behavior and is not described as exactly-once.
-
-Updated:
+Added an automated failure-boundary test in:
 
 tests/test_parquet_sink.py
 
-Added automated failure-semantics coverage proving that when the crash is injected after successful publication and before commit:
+The test verifies all three required facts:
 
-Parquet publication was reached successfully
+Parquet publication was invoked successfully
 
 Kafka commit was not called
 
-the pending batch was not cleared before the crash
+the pending batch was not cleared
 
-Sprint 5 already demonstrated real Kafka replay of an uncommitted source record. Sprint 8 adds the durable-Parquet-before-commit failure boundary required to connect that replay behavior to duplicate Bronze rows.
+A separate manual replay integration experiment was intentionally not repeated merely to inspect terminal output.
 
-Bronze Semantics
+Replay itself had already been demonstrated in the earlier consumer-delivery work, and Sprint 8 now adds the exact required durable-publication-before-commit failure boundary under automated test.
 
-Bronze remains the faithful persistent capture layer at:
-
-data/bronze/order_events/event_date=YYYY-MM-DD/
-
-Bronze is allowed to contain more than one row for the same logical event_id.
-
-This can happen because of:
-
-intentional producer duplicate delivery
-
-replay after a durable write succeeds but Kafka source progress was not committed
-
-Bronze does not attempt to hide these occurrences or pretend ingestion is exactly-once.
+The curated test described below also explicitly includes the replay-duplicate shape where the same logical event has the same Kafka partition and offset but a later ingestion occurrence.
 
 Curated Deduplication
 
@@ -2298,50 +2651,41 @@ Added:
 
 src/curated/dedup.py
 
-DuckDB is used only as required by Sprint 8 to expose analytical views directly over the Bronze Parquet dataset.
+The Sprint 8 Master Guide specifically requires DuckDB to expose a deduplicated view; it does not require materializing a new curated Parquet dataset at this stage.
 
-The module creates:
+Implemented a Bronze DuckDB view over the existing Parquet files.
 
-bronze_order_events
+Implemented a curated_order_events DuckDB view that groups occurrences by:
 
-A DuckDB view over the persisted Bronze Parquet files without deduplication.
+event_id
 
-curated_order_events
+and retains one deterministic occurrence per logical event.
 
-A DuckDB view that returns one logical event per event_id.
+Deduplication uses a ROW_NUMBER window function rather than SELECT DISTINCT.
 
-Deduplication uses a window function with:
+This matters because replayed occurrences can contain the same logical event_id and Kafka metadata but have a different ingested_at value, meaning the physical rows are not byte-for-byte identical.
 
-ROW_NUMBER()
+The curated logic therefore performs semantic deduplication by logical event identity rather than whole-row equality.
 
-PARTITION BY event_id
+The deterministic ordering was refined during discussion to express the intended semantics clearly:
 
-The selected occurrence is deterministic.
+ORDER BY
 
-The ordering was refined to express the intended semantics clearly:
+ingested_at,
 
-first captured occurrence wins
+kafka_partition,
 
-with Kafka metadata used as deterministic tie-break information where necessary.
+kafka_offset
 
-The effective ordering is based first on:
+This means the curated view keeps the first observed Bronze occurrence for each logical event_id, with Kafka metadata providing deterministic tie-breaking if needed.
 
-ingested_at
+This was chosen instead of latest-record-wins because another occurrence of the same event_id represents another delivery of the same logical event, not a newer business-state update.
 
-then Kafka partition / offset metadata.
+If the same event_id were ever associated with meaningfully conflicting business payloads, that would be a data-quality / identity problem rather than a reason to silently prefer the latest occurrence. Detecting conflicting duplicates is outside the required Sprint 8 scope.
 
-This means a later replay occurrence does not replace an earlier occurrence merely because it was processed later.
+Duplicate Metrics
 
-The key semantic rule is:
-
-same event_id arriving again
-= duplicate occurrence of the same logical event
-
-A true new business event should have a new event_id rather than being treated as an updated version of the old event.
-
-Sprint 8 Duplicate Metrics
-
-Implemented and tested the required minimum metrics:
+Implemented the minimum Master Guide metrics in the curated module:
 
 raw_count
 
@@ -2357,9 +2701,9 @@ Added:
 
 tests/test_curated_dedup.py
 
-The curated test constructs a focused deterministic scenario containing:
+The curated test constructs a focused scenario containing:
 
-one producer-style duplicate
+one producer duplicate
 
 same logical event_id with different Kafka offsets
 
@@ -2367,9 +2711,9 @@ one replay-style duplicate
 
 same logical event_id with the same Kafka partition and offset but a later ingested_at
 
-one additional unique logical event
+one additional unique event
 
-The test scenario contains:
+The test therefore creates:
 
 5 Bronze rows
 
@@ -2377,7 +2721,7 @@ The test scenario contains:
 
 2 duplicate occurrences
 
-Verified metrics:
+It verifies the exact metrics:
 
 raw_count=5
 
@@ -2385,21 +2729,17 @@ unique_event_count=3
 
 duplicate_count=2
 
-The test verifies that curated_order_events returns exactly three rows.
+It then verifies that curated_order_events contains exactly three rows — one per event_id.
 
-It also compares the complete expected unique event_id set to the event IDs returned by the curated view.
+The no-data-loss check compares the complete set of expected unique logical event IDs to the IDs present in the curated view.
 
-This is the Sprint 8 no-data-loss check:
+This proves that deduplication removed duplicate occurrences without losing any unique logical event in the tested scenario.
 
-duplicate occurrences are removed from the curated result
+DuckDB / pytz Dependency Adjustment
 
-all unique logical event IDs remain present
+The first curated test execution reached the DuckDB result-fetch stage but failed when converting timezone-aware timestamps back into Python because pytz was not installed.
 
-DuckDB Timezone Dependency Adjustment
-
-During the first curated test run, DuckDB successfully reached result fetching but Python conversion of timezone-aware timestamps required pytz.
-
-Observed failure:
+Observed error:
 
 Required module 'pytz' failed to import
 
@@ -2407,55 +2747,61 @@ ModuleNotFoundError: No module named 'pytz'
 
 Installed pytz and added it to pyproject.toml dependencies so the environment requirement is explicit and reproducible.
 
-Sprint 8 Test Progression
+After this dependency fix and the deduplication ordering refinement, the full test suite passed.
 
-The canonical repository-compatible test command remains:
+Verification
+
+Ran the repository-compatible full test command throughout the sprint:
 
 PYTHONPATH=src python -m pytest -q
 
-Test progression during Sprint 8:
+Intermediate progression:
 
-22 passed at Sprint 7 completion
+22 passed at the end of Sprint 7
 
-23 passed after event_id correctness coverage
+23 passed after the event_id correctness test
 
-24 passed after producer dirty-mode coverage
+24 passed after the producer dirty-mode test
 
-25 passed after replay failure-boundary coverage
+25 passed after the replay failure-boundary test
 
-26 passed after curated deduplication coverage and the pytz dependency adjustment
+26 passed after the curated deduplication test and pytz dependency fix
 
-Final verified result:
+Final result:
 
 26 passed
 
-The known import-path behavior remains unchanged:
-
-PYTHONPATH=src python -m pytest -q
-
-is the canonical command.
-
-No package/import refactor was performed solely for cleanup.
-
-Sprint 8 Definition of Done Status
-
-COMPLETE and VERIFIED.
+Sprint 8 Definition of Done Verification
 
 Bronze can contain duplicates intentionally.
 
-Verified directly through the producer dirty-mode Kafka / Parquet integration run.
+Verified directly with the producer dirty-mode integration run:
 
-Curated data returns one logical event per event_id.
+raw_count=6
 
-Verified through the DuckDB curated test.
+unique_event_count=5
 
-Producer duplicate behavior is independently covered.
+duplicate_count=1
 
-Replay-related duplicate behavior is supported by the existing at-least-once replay semantics plus the newly tested crash boundary after durable Parquet publication and before Kafka commit.
+Producer can send the same logical event_id more than once.
 
-The no-data-loss check for unique logical event IDs passes in the curated test scenario.
+Verified by test and by the real Kafka / Parquet integration run.
 
-The required duplicate metrics exist and are tested:
+The required replay failure boundary exists after durable Parquet publication and before Kafka offset commit.
+
+Verified by automated failure-semantics testing.
+
+At-least-once replay remains possible because an uncommitted Kafka source position can be delivered again after restart.
+
+The curated layer exposes one logical event per event_id.
+
+Verified with DuckDB tests containing both producer-duplicate and replay-duplicate shapes.
+
+The curated scenario preserves all unique logical event IDs.
+
+Verified by comparing the expected unique event ID set with the curated result set.
+
+The minimum duplicate metrics exist and are tested:
 
 raw_count
 
@@ -2463,15 +2809,15 @@ unique_event_count
 
 duplicate_count
 
-Documentation explicitly describes the system as:
+The documented system semantics are explicitly:
 
-at-least-once
+at-least-once ingestion
 
-downstream deduplication
+plus downstream deduplication
 
-Documentation does not describe the implementation as exactly-once.
+The project does not claim exactly-once semantics.
 
-Sprint 8 Scope Discipline
+Scope Discipline
 
 Did not add Redis deduplication state.
 
@@ -2479,126 +2825,256 @@ Did not add Kafka transactions.
 
 Did not add distributed locks.
 
-Did not add a new database solely to hide duplicate raw rows.
+Did not add a new database solely for deduplication.
+
+Did not add Schema Registry.
 
 Did not add S3 / object storage.
 
 Did not add Iceberg or Delta Lake.
 
-Did not add a compaction service.
-
-Did not add Schema Registry.
-
 Did not add Kubernetes or cloud services.
 
-Did not start the broader Sprint 9 analytical product.
+Did not add a compaction service.
 
-Did not build a dashboard or BI layer.
+Did not begin the broader Sprint 9 analytics capabilities.
 
-Did not perform an import/package refactor solely for cleanup.
+Did not perform an import/package refactor merely for cleanup.
 
-Sprint 8 Repository Notes
+Learning Summary
 
-Sprint 8 added / modified the following core files:
+Sprint 8 changed duplicates from an accidental failure mode into an intentional, measurable, and explainable platform behavior.
+
+The simple model is now:
+
+Producer
+
+-> Kafka
+
+-> Consumer
+
+-> MicroBatch
+
+-> Parquet / Bronze
+
+-> DuckDB / Curated
+
+Bronze means:
+
+store the occurrences that were actually persisted, even when a logical event appears more than once.
+
+Curated means:
+
+present one logical event per event_id to downstream analytical consumers.
+
+The most important delivery lesson is:
+
+at-least-once does not mean data loss, but it can mean duplicates.
+
+The platform therefore does not try to hide that fact or claim exactly-once behavior.
+
+Instead it keeps faithful raw data and applies explicit downstream deduplication before analytics.
+
+The most important identity lesson is:
+
+event_id
+
+identifies the logical event
+
+while Kafka partition + offset
+
+identifies a specific Kafka record.
+
+The most important storage lesson reinforced during the sprint is:
+
+Kafka
+
+= transport / retained log
+
+MicroBatch
+
+= temporary grouping in memory
+
+Parquet
+
+= persistent analytical storage
+
+Sprint Result
+
+Sprint 8 — Replay, Duplicate Delivery, and Deduplication is COMPLETE and VERIFIED.
+
+The full project test suite currently passes with:
+
+26 passed
+
+using:
+
+PYTHONPATH=src python -m pytest -q
+
+Current Project Status
+
+Sprint 0 — COMPLETE AND VERIFIED
+
+Sprint 1 — COMPLETE AND VERIFIED
+
+Sprint 2 — COMPLETE AND VERIFIED
+
+Sprint 3 — COMPLETE AND VERIFIED
+
+Sprint 4 — COMPLETE AND VERIFIED
+
+Sprint 5 — COMPLETE AND VERIFIED
+
+Sprint 6 — COMPLETE AND VERIFIED
+
+Sprint 7 — COMPLETE AND VERIFIED
+
+Sprint 8 — COMPLETE AND VERIFIED
+
+Next Session
+
+Update PROJECT_STATE.md so Sprint 8 is officially recorded as COMPLETE AND VERIFIED and the current step advances to Sprint 9.
+
+Then begin Sprint 9 — DuckDB Analytics only after rereading its exact scope and Definition of Done from PROJECT_MASTER_GUIDE.md.
+
+Sprint 9 should build on the curated deduplicated event view rather than querying duplicate-prone Bronze rows for business metrics.
+
+Start Sprint 9 with the required concepts before implementation:
+
+querying Parquet directly
+
+partition discovery
+
+partition pruning
+
+curated views
+
+event-lifecycle reconstruction
+
+window functions on events
+
+Do not turn Sprint 9 into a dashboard, BI platform, new database server, or complex dimensional warehouse.
+2026-08-26 — Sprint 9
+
+Session Goal
+
+Inspect the actual updated repository, reread the exact Sprint 9 scope and Definition of Done from PROJECT_MASTER_GUIDE.md, then implement and verify DuckDB analytics over the existing Bronze / Curated architecture without expanding into a dashboard, BI platform, or new database server.
+
+Repository Inspection Before Implementation
+
+Opened and inspected the uploaded full repository ZIP before proposing Sprint 9 changes.
+
+Read in full:
+
+PROJECT_MASTER_GUIDE.md
+
+LEARNING_PROFILE.md
+
+PROJECT_STATE.md
+
+DAILY_REPORT.md
+
+Inspected the actual repository structure and the relevant implementation, especially:
+
+src/curated/dedup.py
+
+src/storage/parquet_sink.py
+
+src/consumer/app.py
+
+src/consumer/batch.py
+
+src/contracts/events.py
 
 src/producer/generator.py
 
 src/producer/app.py
 
-src/consumer/app.py
-
-src/curated/dedup.py
-
-tests/test_producer_generator.py
-
-tests/test_producer_app.py
-
-tests/test_parquet_sink.py
-
-tests/test_curated_dedup.py
+tests/
 
 pyproject.toml
 
-The canonical main Kafka topic remains:
+docker-compose.yml
 
-orders.events.v1
+Confirmed from the repository and project state that Sprint 0 through Sprint 8 were COMPLETE and VERIFIED before Sprint 9 began.
 
-with three partitions.
+Confirmed the last verified full-suite result before Sprint 9 was:
 
-The canonical DLQ topic remains:
+PYTHONPATH=src python -m pytest -q
 
-orders.events.dlq.v1
+26 passed
 
-The project remains ZERO COST and local-first.
-
-Current End-to-End Mental Model
-
-The platform currently works as:
-
-Producer generator
--> creates deterministic logical order events
-
-Producer
--> publishes events to Kafka and can intentionally duplicate a logical event for failure testing
-
-Kafka
--> retained event transport with partition-local offsets and consumer-group progress
-
-Consumer
--> validates records, handles poison data through the DLQ, batches valid records, and controls commit boundaries
-
-MicroBatch
--> temporarily groups valid events in memory and tracks safe next offsets by Kafka partition
-
-Parquet / Bronze
--> durably stores analytical rows, including duplicate logical occurrences when at-least-once replay or intentional duplicate delivery creates them
-
-DuckDB / Curated
--> exposes one logical event per event_id and duplicate metrics for downstream analytics
-
-The next architectural step is no longer basic ingestion correctness. The pipeline is now ready to prove that the stored event stream creates a useful analytical data product.
-
-Sprint 9 Objective
-
-Sprint 9 — DuckDB Analytics
-
-Expected time from PROJECT_MASTER_GUIDE.md:
-
-3–5 hours
+Sprint 9 Scope Confirmed from the Master Guide
 
 Objective:
 
 Prove the event stream creates a useful data product and learn query-on-files without repeating the PostgreSQL warehouse architecture.
 
-Sprint 9 Result
+Required learning topics:
 
-COMPLETE and VERIFIED.
+querying Parquet directly
 
-Final repository-compatible test command:
+partition discovery
 
-PYTHONPATH=src python -m pytest -q
+partition pruning
 
-Final result:
+curated views
 
-31 passed
+event-lifecycle reconstruction
 
-Sprint 9 Starting Point
+window functions on events
 
-Sprint 8 had already established the analytical storage semantics required for Sprint 9:
+Required implementation:
 
-Bronze Parquet is the faithful persisted event-occurrence layer.
+version-controlled SQL
 
-Bronze may contain duplicate logical occurrences under at-least-once ingestion semantics.
+deduplicated event view
 
-src/curated/dedup.py exposes:
+order lifecycle reconstruction
+
+meaningful metrics
+
+anomaly queries
+
+Minimum target:
+
+At least five analytical capabilities with actual business meaning.
+
+Required verification:
+
+deterministic seed dataset
+
+known-answer analytics tests
+
+mixed Parquet files / partitions
+
+queries operate on fresh regenerated data
+
+Definition of Done:
+
+At least five meaningful analytics exist.
+
+No new database server is required.
+
+Queries are documented in the demo.
+
+Existing Bronze / Curated Model Confirmed
+
+Confirmed that Bronze remains the faithful Parquet storage layer and may intentionally contain duplicate occurrences under at-least-once ingestion semantics.
+
+Confirmed the Bronze layout is partitioned by event date using directories shaped like:
+
+data/bronze/order_events/event_date=YYYY-MM-DD/*.parquet
+
+Confirmed that src/curated/dedup.py already provides:
 
 bronze_order_events
 
 curated_order_events
 
-Curated deduplication uses event_id and keeps one logical event per event_id.
+Confirmed curated deduplication is based on event_id and keeps one logical event per event_id.
 
-The retained duplicate occurrence is chosen deterministically using:
+Confirmed the retained occurrence is selected deterministically by:
 
 ingested_at
 
@@ -2606,7 +3082,7 @@ then Kafka partition
 
 then Kafka offset
 
-The existing duplicate metrics remain:
+Confirmed duplicate metrics already exist:
 
 raw_count
 
@@ -2614,29 +3090,27 @@ unique_event_count
 
 duplicate_count
 
-Sprint 9 Correctness Red Flag Found Before Lifecycle Analytics
+Important Correctness Red Flag Found Before Lifecycle Analytics
 
-A real identity problem was found before lifecycle reconstruction was implemented.
+Found that Sprint 8 had correctly made event_id deterministic and seed-aware, but generated order_id values still restarted from order-000001 for every seed.
 
-Sprint 8 had correctly made event_id deterministic and seed-aware, but generated order_id values still restarted from order-000001 for every deterministic seed.
+This meant two logically different generated datasets could contain different orders with the same order_id.
 
-Example of the old problem:
+That was not a deduplication problem because deduplication uses event_id, but it would become a correctness problem in Sprint 9 because lifecycle reconstruction groups events by order_id.
+
+Example problem:
 
 seed 42 -> order-000001
 
 seed 99 -> order-000001
 
-Those are different logical orders.
+Those are different logical orders and must not be reconstructed as one lifecycle when multiple generated runs coexist in Bronze.
 
-This was not a curated-deduplication bug because curated deduplication is keyed by event_id.
+Correctness Fix Implemented
 
-It would, however, become an analytics correctness bug because Sprint 9 reconstructs order lifecycles by grouping on order_id. If multiple generated datasets coexist in Bronze, unrelated orders must not be merged into one lifecycle.
+Changed generated order identity so the seed participates in order_id.
 
-Sprint 9 Order Identity Fix
-
-Updated generated order identity so seed participates in order_id.
-
-The generated shape is now like:
+The resulting shape is now like:
 
 order-17-000001
 
@@ -2644,103 +3118,79 @@ order-42-000001
 
 order-99-000001
 
-This preserves the intended deterministic properties:
+This preserves both required properties:
 
-same seed + same logical order -> same order_id
+same seed + same logical order -> same deterministic order_id
 
 different seeds -> different order_ids
 
 Added a generator test proving order IDs from different seeds are disjoint.
 
-Verification after this fix:
+Verification after the identity fix:
 
 27 passed
 
-Sprint 9 Concepts Learned
+Concepts Learned and Clarified
 
 Querying Parquet Directly
 
-DuckDB can query Parquet files directly without first importing them into a separate database server.
+Learned that DuckDB can query Parquet files directly without first importing them into a separate database server.
 
-Mental model:
+The practical model is:
 
 Parquet files
+
 -> DuckDB
+
 -> SQL
 
-Parquet is where the analytical data lives.
+The project therefore does not need PostgreSQL or another analytical server for Sprint 9.
 
-DuckDB is the SQL query engine over those files.
+Clarified the roles:
 
-Views provide reusable semantic layers over the underlying files.
+Parquet = where the analytical data lives
+
+DuckDB = SQL query engine over the files
+
+View = a reusable semantic layer over the data
 
 Partition Discovery
 
-Bronze is physically partitioned by event date using Hive-style directory names:
+Learned that the Bronze layout uses Hive-style date partitions:
 
-data/bronze/order_events/event_date=YYYY-MM-DD/*.parquet
+event_date=2026-01-01
 
-DuckDB can discover event_date from that file / directory layout and expose the partition key as part of the analytical dataset.
+event_date=2026-01-02
+
+DuckDB can discover the partition value from the directory structure and expose event_date as part of the queryable dataset.
 
 Partition Pruning
 
-When a query filters by event_date, DuckDB can avoid unrelated date partitions instead of treating the entire historical dataset as equally relevant.
+Learned that when a query filters on the partition key, for example:
 
-Mental model:
+WHERE event_date = DATE '2026-01-02'
 
-partitioning = how data is organized physically on disk
+DuckDB can avoid reading unrelated date partitions.
 
-partition pruning = avoiding partitions that cannot satisfy the filter
+Clarified that Parquet partitioning is different from Kafka partitioning.
 
-This project does not benchmark pruning performance in Sprint 9 because optimization / benchmarking is outside the sprint Definition of Done.
+Kafka partitions organize records inside a Kafka topic and affect ordering / consumer parallelism.
 
-Curated Views
-
-Business analytics should generally run over curated_order_events rather than duplicate-prone Bronze rows.
-
-Raw-vs-unique analytics may intentionally read Bronze.
-
-The separation remains:
-
-Bronze = faithful stored event occurrences
-
-Curated = one logical row per event_id
+Parquet partitions organize stored analytical files and allow selective file scanning.
 
 Order Lifecycle Reconstruction
 
-Event-oriented rows were reconstructed into one analytical row per order_id.
+Learned the difference between event-oriented data and entity-oriented analytical data.
 
-Mental model:
+Curated events answer:
 
-Events answer:
+what happened?
 
-what happened over time?
+The lifecycle view answers:
 
-Order lifecycle answers:
+what is the reconstructed story of one order?
 
-what is the reconstructed story of this order?
-
-Window Functions on Events
-
-Used ROW_NUMBER() OVER (...) to assign a deterministic event position inside each order lifecycle without collapsing the individual event rows.
-
-Key distinction learned:
-
-GROUP BY collapses multiple rows into an aggregate result.
-
-A window function computes information across related rows while preserving those rows.
-
-Sprint 9 Version-Controlled SQL
-
-Created:
-
-sql/order_lifecycle.sql
-
-Purpose:
-
-Create order_lifecycle with one row per order_id.
-
-It reconstructs:
+Built one logical row per order with lifecycle timestamps such as:
 
 created_at
 
@@ -2750,7 +3200,11 @@ cancelled_at
 
 shipped_at
 
-It also keeps stage occurrence counts:
+Learned conditional aggregation using SQL FILTER clauses.
+
+Learned why MIN(occurred_at) is used to select the first observed lifecycle timestamp for a stage while separate event counters preserve anomaly visibility.
+
+Added lifecycle-stage counters:
 
 created_event_count
 
@@ -2760,9 +3214,101 @@ cancelled_event_count
 
 shipped_event_count
 
-The counts are intentional data-quality signals.
+The timestamps answer:
 
-For example, MIN(occurred_at) provides the first timestamp for a lifecycle stage, while created_event_count > 1 can still expose an abnormal repeated stage rather than silently hiding it.
+when did the stage happen?
+
+The counters answer:
+
+how many times did the stage happen?
+
+This prevents duplicate business-stage anomalies from being silently hidden by aggregation.
+
+Meaningful Business Metrics
+
+Built order-level analytics over order_lifecycle instead of directly over duplicate-prone Bronze rows.
+
+Implemented metrics including:
+
+total orders
+
+paid orders
+
+cancelled orders
+
+shipped orders
+
+payment completion rate
+
+cancellation rate
+
+average creation-to-payment latency in seconds
+
+average creation-to-shipment latency in seconds
+
+Learned why entity-level analytics should operate on reconstructed orders rather than counting event rows directly.
+
+Learned NULL-aware lifecycle logic:
+
+paid_at IS NOT NULL -> payment happened
+
+cancelled_at IS NOT NULL -> cancellation happened
+
+shipped_at IS NOT NULL -> shipment happened
+
+Learned safe rate calculation using a floating-point cast and NULLIF to avoid division-by-zero problems on an empty dataset.
+
+Window Functions on Events
+
+Learned the main conceptual difference between GROUP BY and a window function.
+
+GROUP BY collapses multiple rows into aggregated rows.
+
+A window function computes information across related rows while preserving the individual rows.
+
+Implemented ROW_NUMBER() over each order lifecycle to assign an event_position.
+
+The sequence is partitioned by order_id and ordered primarily by occurred_at, with ingestion and Kafka metadata as deterministic tie breakers.
+
+Example:
+
+order_created -> event_position 1
+
+payment_completed -> event_position 2
+
+order_shipped -> event_position 3
+
+Anomaly Detection
+
+Built anomaly queries to identify invalid or suspicious lifecycle sequences rather than automatically rewriting or deleting the source data.
+
+Implemented detection for cases including:
+
+first event is not order_created
+
+shipment without a prior payment
+
+shipment after cancellation
+
+Clarified the data-quality model:
+
+Bronze = what was actually persisted
+
+Curated = one logical event per event_id
+
+Anomaly query = which logical event sequences look suspicious or invalid
+
+The system currently identifies and exposes anomalies; it does not automatically repair them.
+
+Version-Controlled SQL Added
+
+Created:
+
+sql/order_lifecycle.sql
+
+Purpose:
+
+Reconstruct one analytical lifecycle row per order from curated_order_events.
 
 Created:
 
@@ -2770,25 +3316,7 @@ sql/order_metrics.sql
 
 Purpose:
 
-Expose meaningful order-level analytics.
-
-Metrics implemented include:
-
-total_orders
-
-paid_orders
-
-cancelled_orders
-
-shipped_orders
-
-payment_completion_rate
-
-cancellation_rate
-
-avg_creation_to_payment_seconds
-
-avg_creation_to_shipment_seconds
+Expose order counts, business rates, and lifecycle latency metrics.
 
 Created:
 
@@ -2796,17 +3324,7 @@ sql/order_event_sequence.sql
 
 Purpose:
 
-Assign event_position inside each order using ROW_NUMBER().
-
-Ordering is deterministic using:
-
-occurred_at
-
-then ingested_at
-
-then kafka_partition
-
-then kafka_offset
+Use ROW_NUMBER() to assign a deterministic event position inside each order lifecycle.
 
 Created:
 
@@ -2814,25 +3332,7 @@ sql/order_anomalies.sql
 
 Purpose:
 
-Expose lifecycle sequences that do not match the expected business model.
-
-Implemented anomaly categories include:
-
-first_event_is_not_order_created
-
-shipment_without_prior_payment
-
-shipment_after_cancellation
-
-Anomalies are detected and surfaced; Sprint 9 does not automatically rewrite or delete suspicious source data.
-
-The model remains:
-
-Bronze = what arrived and was durably stored
-
-Curated = logical-event deduplication
-
-Anomaly query = what looks semantically suspicious
+Expose suspicious lifecycle sequences as explicit anomaly types.
 
 Created:
 
@@ -2840,13 +3340,15 @@ sql/demo_queries.sql
 
 Purpose:
 
-Document and demonstrate the analytical capabilities of Sprint 9.
+Document and demonstrate the main analytical capabilities of Sprint 9 without adding a dashboard or separate UI layer.
 
-The demo includes queries for:
+Demo Queries
+
+The demo SQL now covers:
 
 raw records vs unique logical events
 
-unique events by type
+unique events by event type
 
 order lifecycle status counts
 
@@ -2862,25 +3364,23 @@ lifecycle anomalies
 
 partition-filtered analytics by event_date
 
-The SQL demo is intentionally the Sprint 9 demonstration layer.
+Clarified that the SQL demo is the analytical engine / demonstration layer for Sprint 9.
 
-An interactive menu / CLI was discussed as a possible later portfolio-polish option, but it is not required by Sprint 9 and is not explicitly required by Sprint 12 in the Master Guide. It should be added later only if it materially improves the final demo without turning the project into another CLI-focused project.
+An optional interactive menu or CLI could be considered later during final project polish if it meaningfully improves portfolio presentation, but it is not part of the Sprint 9 Definition of Done and should not turn the project into another CLI-focused project.
 
-Sprint 9 Analytics Tests
+Analytics Tests Added
 
-Created:
+Created tests/test_analytics.py.
 
-tests/test_analytics.py
+Known-Answer Lifecycle Test
 
-Known-Answer Lifecycle Dataset
-
-Used a deterministic dataset:
+Generated a deterministic dataset using:
 
 seed=17
 
 event_count=10
 
-Known lifecycle shape:
+The known lifecycle structure is:
 
 Order 1: created -> cancelled
 
@@ -2890,15 +3390,15 @@ Order 3: created -> paid -> shipped
 
 Order 4: created -> cancelled
 
-Verified order_lifecycle reconstructs exactly four orders with the expected timestamps and lifecycle-stage counts.
+Verified order_lifecycle reconstructs exactly four orders with the expected lifecycle timestamps and stage counts.
 
-Verification after lifecycle reconstruction:
+Verification result after lifecycle reconstruction:
 
 28 passed
 
-Known-Answer Metrics
+Known-Answer Metrics Verification
 
-For the same deterministic dataset, verified:
+Using the same deterministic dataset, verified the expected business results:
 
 total_orders = 4
 
@@ -2916,88 +3416,97 @@ avg_creation_to_payment_seconds = 1.0
 
 avg_creation_to_shipment_seconds = 2.0
 
-This metrics coverage was added within the lifecycle test, so the test-function total did not increase at this step.
+The metrics verification was added to the existing lifecycle test, so the total test-function count remained unchanged at that step.
 
 Anomaly Verification
 
-Verified the valid deterministic dataset produces zero anomalies.
+Verified that the valid deterministic seed dataset produces zero lifecycle anomalies.
 
-Added a separate known-answer invalid lifecycle:
+Added a separate known-answer anomaly test containing an intentionally invalid order lifecycle:
 
 order_created
+
 -> order_shipped
 
 with no prior payment_completed event.
 
-Verified the anomaly view returns exactly:
+Verified the query returns exactly:
 
 shipment_without_prior_payment
 
-Verification after the anomaly test:
+Verification result after the anomaly test:
 
 29 passed
 
-Mixed Parquet Files / Partitions Verification
+Mixed Parquet Partition Verification
 
-Added analytics verification across two date partitions:
+Added a test that generates events across two event dates and publishes them into two Bronze partition directories:
 
 event_date=2026-01-01
 
 event_date=2026-01-02
 
-Verified DuckDB reads both partitions as one logical analytical dataset.
+Verified that DuckDB reads both date partitions as one analytical dataset.
 
-Verified the total curated row count across the two partitions.
+Verified the total curated row count across both partitions.
 
-Verified filtering with:
+Verified that filtering by:
 
 WHERE event_date = DATE '2026-01-02'
 
-returns only the expected rows from the second date.
+returns only the expected rows for the second date.
 
-This satisfies the Master Guide requirement for mixed Parquet files / partitions without unnecessary benchmarking.
+This satisfies the Sprint 9 mixed Parquet files / partitions verification requirement without adding unnecessary performance benchmarking.
 
-Verification after the mixed-partition test:
+Verification result after the mixed-partition test:
 
 30 passed
 
 Fresh Regenerated Data / Demo Verification
 
-Added a final analytics test that starts from fresh tmp_path data rather than repository data from earlier manual runs.
+Added a final test that starts from a fresh tmp_path dataset rather than relying on existing repository data.
 
-The tested sequence is:
+The test performs the full analytical build sequence:
 
-deterministic generator
+deterministic event generation
+
 -> fresh Parquet publication
--> Bronze view
--> Curated deduplicated view
--> order lifecycle
--> order metrics
--> event sequence
+
+-> Bronze / Curated views
+
+-> order lifecycle view
+
+-> order metrics view
+
+-> event sequence view
+
 -> anomaly view
--> demo_queries.sql
 
-Verified all demo queries execute successfully on regenerated data.
+-> demo_queries.sql execution
 
-This proves the demo does not accidentally depend on stale pre-existing Parquet files.
+Verified that all demo queries execute successfully on regenerated data.
 
-Final verification:
+This proves the analytics demo does not accidentally depend on stale manually-created Parquet files from previous runs.
+
+Final Verification
+
+Ran:
 
 PYTHONPATH=src python -m pytest -q
 
+Final result:
+
 31 passed
 
-Sprint 9 Meaningful Analytics Delivered
+Sprint 9 Definition of Done Verification
 
-The sprint exceeds the minimum requirement of five meaningful analytics.
+At least five meaningful analytics exist.
 
-Available capabilities include:
+Satisfied.
 
-raw event count
+The project now exposes more than the minimum target, including:
 
-unique event count
-
-duplicate count
+raw vs unique event counts
 
 events by type
 
@@ -3017,53 +3526,41 @@ creation-to-payment latency
 
 creation-to-shipment latency
 
-lifecycle anomaly detection
-
-partition-filtered event analytics
-
-Sprint 9 Definition of Done Status
-
-COMPLETE and VERIFIED.
-
-At least five meaningful analytics exist.
-
-Satisfied.
-
-The implementation exposes more than five real analytical capabilities.
+anomaly detection
 
 No new database server is required.
 
 Satisfied.
 
-DuckDB queries the Parquet-backed data directly.
+DuckDB queries the Parquet-based analytical data directly.
 
-No PostgreSQL server, analytical warehouse server, BI service, or other new database infrastructure was introduced.
+No PostgreSQL, warehouse server, BI service, or new database infrastructure was introduced.
 
 Queries are documented in the demo.
 
 Satisfied.
 
-sql/demo_queries.sql contains the main analytical demo queries.
+sql/demo_queries.sql documents the main analytical capabilities.
 
-Required verification from the Master Guide:
+Required Verification Coverage
 
-deterministic seed dataset
+Deterministic seed dataset:
 
 Satisfied with seed=17 known-answer analytics.
 
-known-answer analytics tests
+Known-answer analytics tests:
 
 Satisfied for lifecycle reconstruction, metrics, and anomaly detection.
 
-mixed Parquet files / partitions
+Mixed Parquet files / partitions:
 
-Satisfied with two event_date partitions.
+Satisfied with the two-date partition test.
 
-queries operate on fresh regenerated data
+Queries operate on fresh regenerated data:
 
-Satisfied with the final tmp_path analytical demo test.
+Satisfied with the final tmp_path demo execution test.
 
-Sprint 9 Scope Discipline
+Scope Discipline
 
 Did not add a dashboard.
 
@@ -3083,125 +3580,121 @@ Did not add S3 or cloud storage.
 
 Did not add Iceberg or Delta Lake.
 
-Did not add optimization / benchmarking work outside the Definition of Done.
+Did not add optimization or benchmarking work that was not required by the Sprint 9 Definition of Done.
 
-Did not add an interactive CLI / UI solely for cosmetic polish.
+Did not turn the sprint into a CLI / UI project.
 
-Did not rebuild the Sprint 8 deduplication layer.
+Learning Summary
 
-Did not claim exactly-once semantics.
+Sprint 9 turns the platform from a system that only transports and stores events into a system that exposes useful analytical information.
 
-Sprint 9 Repository Changes
-
-Sprint 9 added / modified the following project files:
-
-src/producer/generator.py
-
-tests/test_producer_generator.py
-
-tests/test_analytics.py
-
-sql/order_lifecycle.sql
-
-sql/order_metrics.sql
-
-sql/order_event_sequence.sql
-
-sql/order_anomalies.sql
-
-sql/demo_queries.sql
-
-The Sprint 8 curated layer remains in:
-
-src/curated/dedup.py
-
-No database-server configuration was added.
-
-Current End-to-End Mental Model After Sprint 9
-
-Producer generator
--> creates deterministic logical order events with seed-aware order identity
+The simple analytical model is now:
 
 Producer
--> publishes events to Kafka and can intentionally duplicate a logical event for failure testing
 
-Kafka
--> retained event transport with partition-local offsets and consumer-group progress
+-> Kafka
 
-Consumer
--> validates records, sends poison data through the DLQ, batches valid records, and controls manual commit boundaries
+-> Consumer
 
-MicroBatch
--> groups valid records in memory and tracks safe next offsets per Kafka partition
+-> Parquet / Bronze
 
-Parquet / Bronze
--> durably stores analytical event occurrences and may contain duplicates under at-least-once replay semantics
+-> DuckDB / Curated deduplication
 
-DuckDB / Curated
--> exposes one logical event per event_id
+-> Order Lifecycle
+
+-> Metrics / Event Sequence / Anomalies
+
+The main mental models are:
+
+Bronze
+
+= faithful persisted event occurrences and allowed duplicates
+
+Curated
+
+= one logical event per event_id
 
 Order Lifecycle
--> reconstructs one analytical row per order_id
 
-Order Metrics
--> exposes business counts, rates, and lifecycle latency
+= one reconstructed row per order_id
+
+Metrics
+
+= business meaning derived from reconstructed orders
 
 Event Sequence
--> preserves individual events while assigning their order inside each lifecycle
 
-Anomaly View
--> surfaces semantically suspicious lifecycle sequences
+= ordered event positions inside one order without collapsing the individual event rows
 
-Demo Queries
--> provide a small version-controlled analytical demonstration over the data product
+Anomaly Query
 
-The platform now proves both:
+= explicit detection of lifecycle behavior that does not match the expected business sequence
 
-ingestion correctness
+Partitioning
 
-and
+= how Parquet data is organized physically on disk
 
-useful downstream analytics
+Partition pruning
+
+= avoiding unrelated partitions when the query filters by the partition key
+
+The major analytical lesson is:
+
+event storage and business analytics are not the same representation.
+
+The event stream preserves what happened over time.
+
+The analytical layer reconstructs those events into useful entity-level information without destroying the underlying event history.
+
+Sprint Result
+
+Sprint 9 — DuckDB Analytics is COMPLETE and VERIFIED.
+
+The full project test suite currently passes with:
+
+31 passed
+
+using:
+
+PYTHONPATH=src python -m pytest -q
 
 Current Project Status
 
-Sprint 0 — Scope Freeze, Decisions, and Bootstrap: COMPLETE and VERIFIED.
+Sprint 0 — COMPLETE AND VERIFIED
 
-Sprint 1 — Kafka Fundamentals and Local Broker: COMPLETE and VERIFIED.
+Sprint 1 — COMPLETE AND VERIFIED
 
-Sprint 2 — Versioned Event Contracts: COMPLETE and VERIFIED.
+Sprint 2 — COMPLETE AND VERIFIED
 
-Sprint 3 — Realistic Deterministic Producer: COMPLETE and VERIFIED.
+Sprint 3 — COMPLETE AND VERIFIED
 
-Sprint 4 — Partitions, Keys, and Consumer Groups: COMPLETE and VERIFIED.
+Sprint 4 — COMPLETE AND VERIFIED
 
-Sprint 5 — Manual Offsets and At-Least-Once Semantics: COMPLETE and VERIFIED.
+Sprint 5 — COMPLETE AND VERIFIED
 
-Sprint 6 — Validation Failures and DLQ: COMPLETE and VERIFIED.
+Sprint 6 — COMPLETE AND VERIFIED
 
-Sprint 7 — Micro-Batched Parquet Sink: COMPLETE and VERIFIED.
+Sprint 7 — COMPLETE AND VERIFIED
 
-Sprint 8 — Replay, Duplicate Delivery, and Deduplication: COMPLETE and VERIFIED.
+Sprint 8 — COMPLETE AND VERIFIED
 
-Sprint 9 — DuckDB Analytics: COMPLETE and VERIFIED.
+Sprint 9 — COMPLETE AND VERIFIED
 
-Sprint 10 — Schema Evolution: IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED.
+Next Session
 
-Sprint 10 has one intentionally deferred Master Guide Definition of Done item: full compatibility-behavior documentation. That documentation will be completed as part of Sprint 12 so the final project documentation explains the system cohesively rather than creating a temporary standalone documentation artifact now.
+Update PROJECT_STATE.md so Sprint 9 is officially recorded as COMPLETE AND VERIFIED and the current step advances to Sprint 10.
 
-Current step:
+Then begin Sprint 10 — Schema Evolution only after rereading its exact scope and Definition of Done from PROJECT_MASTER_GUIDE.md.
 
-Begin Sprint 11 — Observability, Tests, CI, and Portability.
+Sprint 10 expected time from the Master Guide:
 
-Do not relabel Sprint 10 as fully COMPLETE and VERIFIED until the deferred documentation requirement is satisfied.
+2–4 hours
 
-What Sprint 10 Completed
+Sprint 10 objective:
 
-Objective
+Demonstrate that the event contract is not frozen forever.
 
-Demonstrate that the event contract is not frozen forever and that the platform can evolve one event contract without breaking supported historical data or forcing downstream analytics to branch on every event version.
-
-Concepts Learned
+Start Sprint 10 with concepts before implementation:
 
 backward compatibility
 
@@ -3213,236 +3706,168 @@ version-aware validation
 
 normalization across versions
 
-stable downstream schema
+Then review and choose one small justified v2 before implementing it.
 
-when Schema Registry is and is not justified
+The Master Guide example is an optional sales_channel field on order_created, but the exact v2 change must be reviewed before implementation rather than added mechanically.
 
-Sprint 10 Schema Change
+The producer should eventually be able to emit both v1 and v2.
 
-Implemented one small, justified v2 for order_created.
+The consumer should support both versions, normalize them into one stable sink schema, and send unsupported future versions to the DLQ.
 
-The v2 change adds the optional field:
+Required Sprint 10 verification will include:
 
-sales_channel
+mixed v1/v2 stream
 
-This was chosen because it is a realistic additive business/analytics field and demonstrates schema evolution without inventing unnecessary versions or changing the meaning of existing fields.
+v1 still works
 
-The project did not create artificial v2 copies of every event type.
+v2 field is preserved
 
-Current supported contract behavior:
+unsupported version goes to DLQ
 
-order_created schema_version=1
--> supported
--> no sales_channel in the source payload
--> normalized downstream as sales_channel = NULL
+Do not add Schema Registry by default.
 
-order_created schema_version=2
--> supported
--> sales_channel is accepted and preserved
+Do not invent many artificial schema versions.
 
-payment_completed
-order_cancelled
-order_shipped
--> remain on schema_version=1 because their contracts did not change
+Do not create a schema version solely to check a box.
+2026-08-26 — Sprint 10 — Schema Evolution
 
-unsupported future schema versions
--> contract validation fails predictably
--> existing ValidationError handling sends the source record to the DLQ
+Session Goal
 
-Version-Aware Contract Implementation
+Continue Project 4 from the verified Sprint 9 state and implement the technical scope of Sprint 10 — Schema Evolution according to PROJECT_MASTER_GUIDE.md, while preserving existing behavior and avoiding unnecessary infrastructure such as Schema Registry.
 
-Modified:
+Repository Review Before Implementation
+
+Inspected the uploaded full repository ZIP before making changes.
+
+Read PROJECT_MASTER_GUIDE.md in full.
+
+Read LEARNING_PROFILE.md in full.
+
+Read PROJECT_STATE.md in full.
+
+Read DAILY_REPORT.md in full.
+
+Reviewed the relevant implementation and tests, especially:
 
 src/contracts/events.py
-
-Introduced a shared envelope base for fields common across versions.
-
-Version-specific envelopes keep schema_version strict:
-
-EventEnvelope
--> schema_version: Literal[1]
-
-EventEnvelopeV2
--> schema_version: Literal[2]
-
-Added:
-
-OrderCreatedPayloadV2
-
-OrderCreatedEventV2
-
-The v2 payload extends the existing order_created payload with optional sales_channel while preserving the existing field meanings.
-
-Validation now uses two discriminators conceptually:
-
-schema_version
--> selects the versioned event union
-
-event_type
--> selects the concrete event type within that supported version
-
-The resulting mental model is:
-
-schema_version
--> which contract version should interpret the record?
-
-event_type
--> which event model inside that version?
-
-normalization
--> how should supported versions become one stable downstream representation?
-
-The project intentionally did not use a single permissive model such as schema_version: Literal[1, 2] with many optional fields because that would weaken the distinction between explicit contract versions.
-
-Contract Tests
-
-Updated tests/test_event_contracts.py.
-
-Verified:
-
-v1 order_created still validates
-
-v2 order_created validates
-
-v2 sales_channel is preserved
-
-unsupported future schema_version=3 is rejected
-
-The focused contract test run passed.
-
-Stable Downstream Normalization
-
-Modified:
-
-src/storage/parquet_sink.py
-
-The existing normalize_event() pattern was reused rather than introducing a new abstraction.
-
-Added sales_channel to the stable Parquet schema.
-
-Normalization behavior:
-
-order_created v1
--> sales_channel = NULL
-
-order_created v2
--> sales_channel = event.payload.sales_channel
-
-Both versions therefore produce one stable downstream row shape.
-
-This keeps DuckDB analytics and other downstream code from needing repeated version checks.
-
-Parquet Verification
-
-Updated tests/test_parquet_sink.py.
-
-Added a focused mixed-version normalization test.
-
-Verified one v1 order_created and one v2 order_created normalize into the same PARQUET_SCHEMA.
-
-Verified:
-
-v1 sales_channel is NULL
-
-v2 sales_channel is preserved
-
-the value is actually written into and read back from Parquet
-
-Import Identity Issue Found and Resolved
-
-During the first Parquet test run, the v2 sales_channel remained NULL even though the v2 object contained the field.
-
-Root cause:
-
-The test imported the v2 model from:
-
-src.contracts.events
-
-while production code under PYTHONPATH=src imported it from:
-
-contracts.events
-
-Python treated those as different module/class identities, so isinstance(event, OrderCreatedEventV2) returned False.
-
-The test imports were aligned with the project's runtime import convention:
-
-from contracts.events import ...
-
-After that correction, the focused tests passed.
-
-Important lesson:
-
-Under this repository's PYTHONPATH=src execution model, do not mix src.contracts.events and contracts.events class imports when class identity matters.
-
-Historical Parquet Compatibility
-
-A real Sprint 10 red flag was identified before implementation:
-
-Historical Parquet files from earlier sprints do not contain sales_channel.
-
-New Parquet files do contain sales_channel.
-
-Deleting historical data would violate the Sprint 10 Definition of Done.
-
-Modified:
-
-src/curated/dedup.py
-
-DuckDB now reads the Bronze Parquet glob using:
-
-union_by_name = true
-
-This allows historical and new Parquet files with additive schema differences to be read together by column name.
-
-Behavior:
-
-historical file without sales_channel
--> DuckDB exposes sales_channel as NULL
-
-new file with sales_channel
--> DuckDB exposes the stored value
-
-Historical files do not need to be deleted or rewritten.
-
-Historical Compatibility Test
-
-Updated tests/test_curated_dedup.py.
-
-The test deliberately creates:
-
-one historical Parquet file whose physical schema does not contain sales_channel at all
-
-one new Parquet file whose schema contains sales_channel
-
-Then it creates the real Bronze/Curated DuckDB views and queries both files together.
-
-Verified:
-
-historical row -> schema_version=1, sales_channel=NULL
-
-new row -> schema_version=2, sales_channel=web
-
-This directly proves the Master Guide requirement that historical Parquet files do not need to be deleted.
-
-Producer Version Support
-
-Modified:
 
 src/producer/generator.py
 
 src/producer/app.py
 
-The deterministic generator now accepts:
+src/consumer/app.py
 
-order_created_version=1
+src/consumer/batch.py
 
-or
+src/storage/parquet_sink.py
 
-order_created_version=2
+src/curated/dedup.py
 
-Default remains version 1 so existing calls remain backward compatible.
+all SQL files
 
-For order_created v2, the deterministic generator supplies a sales_channel from the intentionally small set:
+all existing tests
+
+pyproject.toml
+
+docker-compose.yml
+
+Confirmed the starting project status:
+
+Sprint 0 through Sprint 9 were COMPLETE AND VERIFIED.
+
+Confirmed the existing delivery model remained:
+
+at-least-once ingestion
+
+
+
+downstream deduplication
+
+and not exactly-once.
+
+Sprint 10 Scope Confirmed from the Master Guide
+
+The Sprint 10 objective is to demonstrate that the event contract is not frozen forever.
+
+The required learning scope is:
+
+backward compatibility
+
+additive change
+
+breaking change
+
+version-aware validation
+
+normalization across versions
+
+The intended system behavior is:
+
+v1 events
+
+
+
+v2 events
+
+-> version-aware validation
+
+-> normalization
+
+-> stable downstream schema
+
+The producer must be able to emit supported versions.
+
+The consumer must accept supported versions and reject unsupported future versions through the existing DLQ flow.
+
+Required verification includes:
+
+mixed v1/v2 stream
+
+v1 still works
+
+v2 field is preserved
+
+unsupported future version goes to DLQ
+
+The Master Guide does not require Schema Registry implementation for this sprint.
+
+Schema Evolution Concepts Learned
+
+Clarified the mental model:
+
+event_type
+
+= what happened
+
+schema_version
+
+= which contract must be used to understand the event
+
+normalization
+
+= how different supported event versions are converted into one stable downstream representation
+
+Clarified backward compatibility:
+
+a newer version of the system must still be able to consume supported historical events created under an older contract.
+
+Clarified additive changes:
+
+an additive change introduces new information without changing the meaning or type of existing fields.
+
+Clarified breaking changes:
+
+examples include removing a field that consumers depend on, changing the meaning of an existing field, or changing an existing field to an incompatible type.
+
+Chosen v2 Change
+
+Chose a small justified additive change only for order_created.
+
+Added an optional v2 payload field:
+
+sales_channel
+
+Example values used by the generator:
 
 web
 
@@ -3450,145 +3875,335 @@ mobile_app
 
 partner
 
-The generator rejects unsupported requested order_created versions.
+No artificial v2 variants were created for payment_completed, order_cancelled, or order_shipped because their contracts did not change.
 
-The real producer CLI now exposes:
+Version-Aware Contracts
 
---order-created-version 1
+Updated src/contracts/events.py.
 
-or
+Introduced a common EventEnvelopeBase for fields shared across versions.
 
---order-created-version 2
+Kept the v1 envelope contract strict with:
 
-No Kafka integration experiment was repeated merely to observe output because automated tests are sufficient for this behavior and the Master Guide explicitly discourages unnecessary repeated experiments.
+schema_version = Literal[1]
 
-Producer Tests
+Added a v2 envelope contract with:
 
-Updated tests/test_producer_generator.py.
+schema_version = Literal[2]
 
-Verified:
+Added OrderCreatedPayloadV2 as an additive extension of the existing OrderCreatedPayload.
 
-the generator can intentionally emit order_created v2
+Added OrderCreatedEventV2.
 
-v2 generated events contain supported sales_channel values
+Separated the event union into versioned branches:
 
-unsupported requested order_created versions are rejected
+V1_EVENT
 
-existing producer behavior remains green
+V2_EVENT
 
-Consumer Version Behavior
+Then created a top-level EVENT union discriminated first by:
 
-No new schema-specific branching was added to src/consumer/app.py.
+schema_version
 
-This is intentional.
+and then by:
 
-The consumer already validates incoming JSON through the shared event_adapter.
+event_type
 
-After Sprint 10 contract changes:
+This changed the validation mental model from:
 
-v1 -> accepted by event_adapter
+event_type -> model where schema_version must always equal 1
 
-v2 -> accepted by event_adapter
+to:
+
+schema_version -> supported version contract -> event_type -> concrete model
+
+Unsupported future versions continue to produce a Pydantic ValidationError.
+
+Contract Verification
+
+Updated tests/test_event_contracts.py.
+
+Verified that order_created v1 remains valid.
+
+Verified that order_created v2 is accepted.
+
+Verified that Pydantic returns OrderCreatedEventV2 for schema_version=2.
+
+Verified that sales_channel is preserved through validation.
+
+Moved the unsupported-version verification from schema_version=2 to schema_version=3 because version 2 is now intentionally supported.
+
+Focused contract test result:
+
+12 passed
+
+Stable Downstream Normalization
+
+Updated src/storage/parquet_sink.py.
+
+Extended PARQUET_SCHEMA with:
+
+sales_channel
+
+The stable downstream representation now includes sales_channel for all rows.
+
+For order_created v1:
+
+sales_channel = NULL
+
+For order_created v2:
+
+sales_channel = the value supplied in the event
+
+Updated normalize_event() so both OrderCreatedEvent and OrderCreatedEventV2 normalize into the same row shape.
+
+The rest of the downstream pipeline therefore does not need version checks spread throughout analytics code.
+
+Added focused Parquet verification proving that:
+
+v1 and v2 normalize into the same schema
+
+v1 produces sales_channel = NULL
+
+v2 preserves sales_channel
+
+sales_channel is physically written to the Parquet output
+
+Import Identity Issue Found During Verification
+
+The first normalization test failed because the test imported OrderCreatedEventV2 through:
+
+src.contracts.events
+
+while production code imported the same source file through:
+
+contracts.events
+
+Python treated these as two different module identities and therefore two different class identities.
+
+As a result:
+
+isinstance(event, OrderCreatedEventV2)
+
+returned False even though the class definitions were textually identical.
+
+The issue was fixed by using the same project import style consistently:
+
+from contracts.events import ...
+
+This preserved the production code and corrected the test import.
+
+After the fix, the focused contract + Parquet tests passed.
+
+Historical Parquet Compatibility
+
+Identified an important schema-evolution risk before implementation:
+
+new Parquet files contain sales_channel
+
+while historical Parquet files written before Sprint 10 do not contain that column at all.
+
+The Sprint 10 Definition of Done requires historical Parquet data to remain usable without deletion.
+
+Updated src/curated/dedup.py so DuckDB reads the Bronze Parquet dataset using:
+
+union_by_name = true
+
+This allows DuckDB to combine historical and newer Parquet files by column name.
+
+For a historical file where sales_channel does not exist, DuckDB exposes:
+
+sales_channel = NULL
+
+No historical Parquet deletion or rewrite is required.
+
+Added a focused test that deliberately writes:
+
+one historical Parquet file whose schema does not contain sales_channel
+
+
+
+one newer Parquet file whose schema does contain sales_channel
+
+Then verified that both are read together successfully through the curated layer.
+
+This satisfies the technical historical-data compatibility requirement without deleting data.
+
+Version-Aware Producer
+
+Updated src/producer/generator.py.
+
+Added:
+
+order_created_version
+
+with supported values:
+
+1
+
+2
+
+and default:
+
+1
+
+The default preserves all previous generator behavior unless version 2 is explicitly requested.
+
+For order_created_version=1, the generator creates the original OrderCreatedEvent.
+
+For order_created_version=2, the generator creates OrderCreatedEventV2 and deterministically chooses a sales_channel through the seeded Random instance.
+
+Unsupported generator versions are rejected with ValueError.
+
+Important design decision:
+
+Only order_created moved to v2 because only its contract changed.
+
+A valid lifecycle may therefore contain:
+
+order_created schema_version=2
+
+followed by payment_completed schema_version=1
+
+followed by order_shipped schema_version=1
+
+Schema versioning is treated as event-contract versioning, not a single global application version.
+
+Updated src/producer/app.py.
+
+Added a producer CLI option:
+
+--order-created-version
+
+Supported values:
+
+1
+
+2
+
+Default remains 1.
+
+This allows the real producer path to intentionally emit either supported order_created contract version without breaking old invocations.
+
+Added generator verification proving:
+
+v2 order_created events can be generated
+
+sales_channel contains one of the supported generated values
+
+unsupported requested versions are rejected
+
+Existing producer tests continued to pass.
+
+Consumer Behavior
+
+Inspected src/consumer/app.py and determined that no new production-code version routing was required.
+
+The consumer already validates incoming Kafka values through the shared event_adapter.
+
+Because event_adapter is now version-aware, the existing consumer flow automatically becomes:
+
+supported v1 -> accepted
+
+supported v2 -> accepted
 
 unsupported future version -> ValidationError
 
 The existing Sprint 6 ValidationError path already performs:
 
 ValidationError
+
 -> build DLQ record
+
 -> publish to orders.events.dlq.v1
+
 -> wait for confirmed DLQ delivery
+
 -> commit the source Kafka message
 
-Therefore Sprint 10 reuses existing failure semantics rather than duplicating version-specific DLQ logic.
+Therefore no duplicate schema-version branching was added to the consumer.
 
 Consumer Schema-Evolution Tests
 
-Added:
+Created tests/test_consumer_schema_evolution.py.
 
-tests/test_consumer_schema_evolution.py
+Used focused fake Kafka Consumer/Producer objects rather than starting a real broker because the required behavior can be proven deterministically through unit/integration-style tests against the real consumer loop.
 
-The tests use lightweight fake Kafka Consumer/Producer objects while exercising the real consumer processing loop.
+Mixed v1/v2 Stream Test
 
-This avoids starting a real broker when deterministic tests can prove the required behavior.
-
-Mixed v1/v2 Stream Verification
-
-Generated one order_created v1 and one order_created v2.
+Generated one v1 order_created event and one v2 order_created event.
 
 Passed both through the real consumer processing path.
 
+Verified both events were accepted.
+
+Verified both reached the normalized batch.
+
 Verified:
-
-both records are accepted
-
-both reach the normalized batch
 
 v1 sales_channel = NULL
 
 v2 sales_channel is preserved
 
-the batch commit advances beyond both source offsets
+Verified the batch commit advances beyond both source offsets.
 
-This satisfies the Master Guide mixed v1/v2 stream verification requirement.
+Unsupported Future Version DLQ Test
 
-Unsupported Future Version DLQ Verification
-
-Created an otherwise valid order_created record and changed:
+Created an otherwise valid order_created event and changed:
 
 schema_version = 3
 
-Verified:
+Verified the unsupported version did not reach Parquet publication.
 
-the record is rejected by contract validation
+Verified it was published to:
 
-the record does not reach Parquet publication
+orders.events.dlq.v1
 
-the record is published to orders.events.dlq.v1
+Verified the DLQ record contains the original unsupported schema_version and source Kafka metadata.
 
-the DLQ payload preserves the unsupported schema_version and source Kafka metadata
+Verified the source Kafka message is committed only after the fake DLQ producer confirms delivery.
 
-the source Kafka message is committed after confirmed DLQ delivery
+This reuses and proves the existing Sprint 6 DLQ semantics rather than creating a new schema-specific error pipeline.
 
-This proves unsupported future versions reuse the existing poison-data/DLQ semantics correctly.
+Verification Strategy
 
-Sprint 10 Verification Strategy
+Did not repeat old Sprint 0–9 Kafka experiments.
 
-Did not repeat Sprint 0–9 manual Kafka experiments.
+Used focused automated tests wherever they fully proved the Sprint 10 Definition of Done behavior.
 
-Used focused automated tests when they fully proved the required behavior.
+After the focused Sprint 10 tests passed, the full project test suite was run and reported green.
 
-After focused Sprint 10 tests were green, the full project test suite was run and reported green.
+The exact final total test count was not captured in the conversation output, so this report intentionally records the verified green full-suite result without inventing a count.
 
-The exact final test count was not captured in the conversation output, so this state intentionally does not invent a number.
+Sprint 10 Technical Verification
 
-Sprint 10 Technical Verification Summary
+The following technical behavior is now verified:
 
-Verified:
+v1 contract still works
 
-v1 still works
-
-v2 works
+v2 contract works
 
 validation is version-aware
 
-v2 field is preserved
+v2 sales_channel survives validation
 
-v1 and v2 normalize to one stable sink schema
+v1 normalizes sales_channel to NULL
 
-historical Parquet files remain valid without deletion
+v2 preserves sales_channel through normalization and Parquet
 
-old and new Parquet schemas are readable together
+historical Parquet without sales_channel remains readable
 
-Producer can emit order_created v1 or v2
+new Parquet with sales_channel is readable together with historical files
+
+Producer can intentionally emit order_created v1 or v2
 
 mixed v1/v2 consumer processing works
 
-unsupported future versions are rejected
+unsupported future version is rejected
 
-unsupported future versions go to the existing DLQ
+unsupported future version goes through the existing DLQ flow
 
-source offset commit occurs after confirmed DLQ delivery
+source Kafka offset is committed after confirmed DLQ delivery
 
 full project test suite remains green
 
@@ -3596,21 +4211,9 @@ Schema Registry Decision
 
 Schema Registry was intentionally not added.
 
-Current project conditions:
+For the current project, versioned Pydantic contracts plus automated tests are sufficient because the system is small, controlled from one Python codebase, and has a limited number of producers and consumers.
 
-one Python codebase
-
-small controlled number of producers/consumers
-
-versioned Pydantic contracts
-
-automated compatibility tests
-
-limited schema evolution
-
-Under these conditions, a Schema Registry would add infrastructure and complexity without solving a current project problem.
-
-A Schema Registry could become justified when the platform has conditions such as:
+Schema Registry would become more justified in a larger system with conditions such as:
 
 many independently deployed producers and consumers
 
@@ -3622,45 +4225,19 @@ frequent schema evolution
 
 need for centralized compatibility enforcement
 
-need for centralized schema discovery/governance
+need for centralized schema discovery or governance
 
-Key lesson:
+The key lesson is:
 
-schema_version=2 does not automatically mean Schema Registry is required.
+schema_version=2 does not automatically imply that a Schema Registry is necessary.
 
-Sprint 10 Definition of Done Status
-
-Historical Parquet files do not need to be deleted.
-
-SATISFIED and VERIFIED.
-
-The student can explain when a Schema Registry might become justified.
-
-SATISFIED.
-
-Compatibility behavior is documented.
-
-DEFERRED BY DECISION TO SPRINT 12.
-
-The learner chose to create the full project documentation cohesively in the final portfolio/documentation sprint rather than creating a standalone Sprint 10 compatibility document now.
-
-Therefore the accurate current status is:
-
-Sprint 10 — IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED.
-
-It is not yet labeled fully COMPLETE and VERIFIED against every literal Master Guide DoD item because the compatibility-documentation item is intentionally deferred.
-
-Sprint 10 Scope Discipline
+Scope Discipline
 
 Did not add Schema Registry.
-
-Did not create artificial versions for unchanged event types.
 
 Did not add exactly-once semantics.
 
 Did not add Kafka transactions.
-
-Did not add Redis deduplication.
 
 Did not add S3.
 
@@ -3678,316 +4255,73 @@ Did not add cloud services.
 
 Did not add optimization or benchmarking work.
 
-Did not introduce speculative abstractions or unrelated refactors.
+Did not introduce unnecessary abstractions or refactors.
 
-Sprint 10 Repository Changes
+Documentation Decision
 
-Sprint 10 added / modified the following project files:
+The Master Guide Sprint 10 Definition of Done includes explicit documentation of compatibility behavior.
 
-src/contracts/events.py
+The learner decided to defer the full compatibility/project documentation to the final documentation sprint, where the entire project will be explained cohesively rather than creating a separate Sprint 10 documentation artifact now.
 
-src/storage/parquet_sink.py
+Because this documentation requirement is intentionally deferred, Sprint 10 should not yet be recorded as fully COMPLETE AND VERIFIED against every literal Master Guide Definition of Done item.
 
-src/curated/dedup.py
+Current Sprint Result
 
-src/producer/generator.py
+Sprint 10 — Schema Evolution is IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED.
 
-src/producer/app.py
+The implementation and required runtime behavior are complete and the full test suite is green.
 
-tests/test_event_contracts.py
+One Definition of Done documentation item remains intentionally deferred to the final documentation sprint:
 
-tests/test_parquet_sink.py
+compatibility behavior documentation
 
-tests/test_curated_dedup.py
+Therefore the accurate status is:
 
-tests/test_producer_generator.py
+Sprint 10 — IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED
 
-tests/test_consumer_schema_evolution.py
+Full Master Guide DoD completion is pending final documentation.
 
-No Schema Registry configuration or service was added.
+Current Project Status
 
-No new database, cloud service, or paid dependency was added.
+Sprint 0 — COMPLETE AND VERIFIED
 
-Current End-to-End Mental Model After Sprint 10
+Sprint 1 — COMPLETE AND VERIFIED
 
-Producer Generator
--> creates deterministic logical order lifecycles
--> can intentionally emit order_created v1 or v2
+Sprint 2 — COMPLETE AND VERIFIED
 
-Producer
--> publishes keyed order events to Kafka
--> retains existing duplicate/failure test capability
+Sprint 3 — COMPLETE AND VERIFIED
 
-Kafka
--> retained event transport with partition-local ordering, offsets, replay, and consumer-group progress
+Sprint 4 — COMPLETE AND VERIFIED
 
-Version-Aware Contracts
--> schema_version chooses the supported contract version
--> event_type chooses the concrete event inside that version
--> unsupported future versions fail predictably
+Sprint 5 — COMPLETE AND VERIFIED
 
-Consumer
--> validates records through the shared version-aware event_adapter
--> sends poison/unsupported records through the existing confirmed-delivery DLQ path
--> batches valid records
--> controls manual offset commits
+Sprint 6 — COMPLETE AND VERIFIED
 
-Normalization
--> converts supported event versions to one stable downstream row schema
--> v1 order_created receives sales_channel=NULL
--> v2 order_created preserves sales_channel
+Sprint 7 — COMPLETE AND VERIFIED
 
-Parquet / Bronze
--> stores the stable analytical schema for new files
--> may contain duplicates because ingestion remains at-least-once
--> historical files are not rewritten merely because the schema evolved
+Sprint 8 — COMPLETE AND VERIFIED
 
-DuckDB Bronze Reader
--> uses union_by_name=true
--> reads old files without sales_channel and new files with sales_channel together
+Sprint 9 — COMPLETE AND VERIFIED
 
-DuckDB / Curated
--> deduplicates by event_id
--> keeps the deterministic first occurrence
+Sprint 10 — IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED
 
-Order Lifecycle / Metrics / Sequence / Anomalies
--> continue consuming the stable curated schema
--> do not need version-specific branching for the additive field
+Documentation DoD deferred to final documentation sprint
 
-Delivery Semantics Remain
+Next Session
 
-at-least-once ingestion
-+
-downstream deduplication
+Update PROJECT_STATE.md to record the Sprint 10 implementation accurately without falsely marking the deferred documentation requirement complete.
 
-The project still does not claim exactly-once semantics.
+Then reread PROJECT_MASTER_GUIDE.md and begin only the next planned sprint according to its exact scope and Definition of Done.
 
-Sprint 11 Objective
+Do not recreate the deferred Sprint 10 compatibility document unless the final documentation sprint or updated Master Guide requires it at that point.
 
-Sprint 11 — Observability, Tests, CI, and Portability
-
-Expected time from PROJECT_MASTER_GUIDE.md:
-
-4–6 hours
-
-Objective:
-
-Make the system diagnosable, verifiable, and reproducible from a clean clone.
-
-Sprint 11 Concepts to Learn Before Implementation
-
-practical observability
-
-logs
-
-counters
-
-timings
-
-unit vs integration testing in a broker/filesystem system
-
-failure-semantics testing
-
-Sprint 11 Planned Implementation Scope from PROJECT_MASTER_GUIDE.md
-
-Structured logs with useful context where appropriate, including:
-
-event_id
-
-order_id
-
-partition
-
-offset
-
-event type
-
-failure category
-
-Lightweight metrics / counters, with examples such as:
-
-consumed records
-
-valid records
-
-invalid records
-
-DLQ records
-
-batches flushed
-
-files written
-
-rows written
-
-processing failures
-
-Testing areas to inspect and fill only where meaningful:
-
-contract unit tests
-
-generator tests
-
-storage helper tests
-
-Kafka integration tests
-
-DLQ integration tests
-
-Parquet integration tests
-
-DuckDB analytics tests
-
-failure/replay tests
-
-CI is optional and should be included only if it remains stable, zero cost, and worth the setup time.
-
-Portability requires a clean-clone setup test.
-
-Sprint 11 Testing / Verification
-
-happy path
-
-crash/replay path
-
-bad data
-
-sink failure
-
-data directory is gitignored
-
-no secrets
-
-no paid credentials
-
-Sprint 11 Definition of Done Target
-
-System can be recreated from a clean clone.
-
-Test suite proves meaningful behavior.
-
-Logs make failures understandable.
-
-CI, if included, uses no paid infrastructure.
-
-Sprint 11 Do NOT Build Yet
-
-Prometheus/Grafana stack
-
-distributed tracing stack
-
-heavy load-testing platform
-
-Sprint 11 Red Flag Checkpoint
-
-If observability requires several new containers, ask:
-
-What failure can we currently not understand without them?
-
-If there is no strong answer, do not add them.
-
-Sprint 12 Deferred Documentation Reminder
-
-Sprint 12 remains the final Portfolio Finish, Demo, and Interview Preparation sprint.
-
-The Sprint 10 compatibility-behavior documentation that was intentionally deferred must be incorporated into the final documentation in Sprint 12 so that no documentation drift remains and Sprint 10 can then be labeled fully COMPLETE and VERIFIED.
-
-Intentionally Not Building Yet
-
-Do not begin these unless the Master Guide requires them or repository evidence reveals a genuine problem:
-
-Prometheus/Grafana stack
-
-distributed tracing stack
-
-heavy load-testing platform
-
-Schema Registry by default
-
-exactly-once Kafka transactions
-
-Redis deduplication
-
-S3
-
-Iceberg
-
-Delta Lake
-
-Kubernetes
-
-cloud services
-
-Spark
-
-dbt
-
-Airflow
-
-optimization / benchmarking outside the Master Guide
-
-Learning Workflow Reminder
-
-For genuinely new Python concepts or APIs, use this order:
-
-explain the concept and why the project needs it
--> explain the mental model and important behavior
--> provide the complete code for that implementation step in one piece
--> explain how the code works
--> learner implements / adapts the meaningful core logic
--> run only the verification required by the Definition of Done
-
-Do not construct a new function incrementally across several messages before the learner understands the whole concept.
-
-Do not create disposable experiments or repetitive typing exercises when the concept can be learned safely through the real project code.
-
-For repetitive implementation after the concept is understood, provide the mechanical code directly rather than turning it into low-value busywork.
-
-For incidental non-Python syntax such as YAML, Docker Compose, infrastructure configuration, or shell plumbing, provide ready-to-paste code/configuration and explain only the relevant parts.
-
-Use only the minimum real terminal experiments required to prove the current sprint Definition of Done.
-
-Do not expand a successful proof into a large repetitive experiment matrix.
-
-First Step for the Next Conversation
-
-Read PROJECT_MASTER_GUIDE.md completely.
-
-Read LEARNING_PROFILE.md completely.
-
-Read this PROJECT_STATE.md completely.
-
-Read DAILY_REPORT.md completely.
-
-Inspect the actual updated repository and files rather than relying on this state document alone.
-
-Confirm Sprint 0 through Sprint 9 are COMPLETE and VERIFIED.
-
-Confirm Sprint 10 is IMPLEMENTATION COMPLETE and TECHNICALLY VERIFIED, with only the compatibility-documentation DoD item intentionally deferred to Sprint 12.
-
-Do not repeat Sprint 0–10 verification unless repository inspection reveals a real regression, missing implementation, or an unproven Definition of Done item.
-
-Begin Sprint 11 — Observability, Tests, CI, and Portability.
-
-Before implementation, reread the exact Sprint 11 scope and Definition of Done from PROJECT_MASTER_GUIDE.md.
-
-Inspect the current consumer logging, producer logging, batch flush reporting, DLQ error context, tests, .gitignore, pyproject.toml, Docker setup, and clean-clone requirements before choosing changes.
-
-Teach the Sprint 11 observability/testing concepts before adding new logging or counters.
-
-Prefer lightweight in-process logs/counters and meaningful tests.
-
-Do not introduce Prometheus, Grafana, distributed tracing, or additional observability containers unless a real failure cannot be understood without them.
-
-Treat CI as optional: use it only if it remains stable, zero cost, and worth the setup time.
-
-Preserve Sprint 10 decisions:
+Preserve the current technical decisions:
 
 version-aware Pydantic contracts
 
 order_created v1 + v2 only where justified
 
-stable downstream normalization
+stable downstream schema through normalization
 
 historical Parquet compatibility through DuckDB union_by_name
 
@@ -3995,4 +4329,502 @@ unsupported future versions through the existing DLQ path
 
 no Schema Registry by default
 
-Do not jump ahead to Sprint 12 portfolio polish until Sprint 11 is complete, except that Sprint 12 must eventually absorb the deferred Sprint 10 compatibility documentation.
+2026-08-27 — Roadmap Extension Planning
+
+Session Goal
+
+Decide whether the project should use several newly available days for additional high-value Data Engineering work, then update the durable project planning so every future conversation follows one consistent roadmap.
+
+Planning Decision
+
+The project was intentionally extended by three implementation sprints before the final documentation / portfolio sprint.
+
+The added sprints were chosen because they deepen the existing architecture instead of adding unrelated technology logos:
+
+Sprint 12 — Replay and Backfill
+
+Sprint 13 — Data Quality
+
+Sprint 14 — Local Analytics Dashboard
+
+The original final documentation / portfolio sprint was moved from Sprint 12 to:
+
+Sprint 15 — Portfolio Finish, Demo, and Interview Preparation
+
+Sprint 11 remains unchanged and is still the immediate next sprint.
+
+Updated Roadmap
+
+Sprint 0 — Scope Freeze, Decisions, and Bootstrap — COMPLETE AND VERIFIED
+
+Sprint 1 — Kafka Fundamentals and Local Broker — COMPLETE AND VERIFIED
+
+Sprint 2 — Versioned Event Contracts — COMPLETE AND VERIFIED
+
+Sprint 3 — Realistic Deterministic Producer — COMPLETE AND VERIFIED
+
+Sprint 4 — Partitions, Keys, and Consumer Groups — COMPLETE AND VERIFIED
+
+Sprint 5 — Manual Offsets and At-Least-Once Semantics — COMPLETE AND VERIFIED
+
+Sprint 6 — Validation Failures and DLQ — COMPLETE AND VERIFIED
+
+Sprint 7 — Micro-Batched Parquet Sink — COMPLETE AND VERIFIED
+
+Sprint 8 — Replay, Duplicate Delivery, and Deduplication — COMPLETE AND VERIFIED
+
+Sprint 9 — DuckDB Analytics — COMPLETE AND VERIFIED
+
+Sprint 10 — Schema Evolution — IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED
+
+Sprint 11 — Observability, Tests, CI, and Portability — NOT STARTED
+
+Sprint 12 — Replay and Backfill — NOT STARTED
+
+Sprint 13 — Data Quality — NOT STARTED
+
+Sprint 14 — Local Analytics Dashboard — NOT STARTED
+
+Sprint 15 — Portfolio Finish, Demo, and Interview Preparation — NOT STARTED
+
+Sprint 10 Documentation Deferral Updated
+
+Sprint 10 still has one literal Master Guide Definition of Done item intentionally deferred:
+
+full compatibility-behavior documentation
+
+Before the roadmap extension, this was described as deferred to the original final Sprint 12.
+
+After the roadmap change, the authoritative destination is now:
+
+Sprint 15
+
+Sprint 10 must therefore remain:
+
+IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED
+
+and must not be labeled fully COMPLETE AND VERIFIED until the deferred compatibility documentation is completed in Sprint 15.
+
+README / Final Documentation Timing Updated
+
+README.md and the comprehensive project documentation remain intentionally deferred until the complete system exists.
+
+The final documentation target is now Sprint 15 rather than Sprint 12.
+
+Older Daily Report entries that mention Sprint 12 as the final documentation sprint are historical records of the plan that existed at that time. This 2026-08-27 planning decision supersedes those references for all future work.
+
+Master Guide Updated
+
+PROJECT_MASTER_GUIDE.md was updated in full so the project North Star now reflects the extended roadmap.
+
+The updated guide now includes:
+
+the full Sprint 0–15 plan
+
+the three new implementation sprints
+
+the final documentation sprint renumbered to Sprint 15
+
+updated architecture / data-flow framing
+
+updated test strategy
+
+updated Project-Level Definition of Done
+
+updated interview questions
+
+updated portfolio story
+
+updated documentation timing
+
+updated dashboard scope
+
+updated replay/backfill and data-quality expectations
+
+The overall planned effort was recalibrated in the Master Guide to approximately:
+
+50–85 hours total
+
+with a planning target around:
+
+65–70 hours
+
+This is not a requirement to consume the maximum time. The stop rule remains: finish once the learning and portfolio goals are satisfied rather than extending the project indefinitely.
+
+Project State Updated
+
+PROJECT_STATE.md was updated in full to match the new Master Guide.
+
+It now records:
+
+Sprint 11 through Sprint 15 explicitly
+
+Sprint 12 as Replay and Backfill
+
+Sprint 13 as Data Quality
+
+Sprint 14 as Local Analytics Dashboard
+
+Sprint 15 as the final Portfolio Finish / Demo / Interview Preparation sprint
+
+Sprint 10 compatibility documentation deferred to Sprint 15
+
+README / final documentation deferred to Sprint 15
+
+current step = begin Sprint 11
+
+No implementation sprint was started during this planning update.
+
+Sprint 12 — Replay and Backfill — Planned Scope
+
+Expected time:
+
+3–5 hours
+
+Objective:
+
+Demonstrate that downstream analytical state can be rebuilt from already-captured Bronze Parquet data without regenerating source events and without requiring Kafka replay by default.
+
+Core learning:
+
+replay vs backfill vs reprocessing
+
+Bronze as a durable downstream source of truth
+
+idempotent rebuilds
+
+bounded / selective backfills
+
+separation between ingestion and downstream processing
+
+deterministic reprocessing
+
+Planned implementation direction:
+
+Build one small offline replay/backfill path starting from existing Bronze Parquet.
+
+Reuse the existing Curated / SQL transformation logic instead of creating a second competing implementation.
+
+Support a full downstream rebuild and, only if it stays simple and useful, a bounded rebuild by event_date or another existing natural partition boundary.
+
+Important invariants:
+
+Bronze remains immutable source data.
+
+No source-event regeneration is required.
+
+Kafka is not required for the offline backfill path itself.
+
+Repeated execution must not accumulate accidental duplicate derived state.
+
+A failed backfill must not corrupt trusted Bronze data.
+
+Required verification will include:
+
+rebuild using existing Bronze with Kafka stopped or unused
+
+repeated run produces the same logical downstream result
+
+Bronze files remain unchanged
+
+known-answer analytics match the source data
+
+bounded-scope behavior if bounded backfill is implemented
+
+Sprint 12 should not introduce Airflow, Spark, distributed backfill orchestration, new object storage, or a second transformation framework.
+
+Sprint 13 — Data Quality — Planned Scope
+
+Expected time:
+
+3–5 hours
+
+Objective:
+
+Add explicit dataset-level quality checks beyond per-event Pydantic contract validation.
+
+Core learning:
+
+contract validation vs data quality
+
+row-level vs dataset-level checks
+
+business invariants
+
+layer-specific expectations
+
+quality thresholds
+
+PASS / WARN / FAIL style reporting where useful
+
+Planned implementation direction:
+
+Build a small Data Quality runner using the existing Python + DuckDB stack.
+
+Do not introduce a heavy data-quality framework by default.
+
+Meaningful checks may include:
+
+required identity / Kafka metadata fields are not NULL
+
+supported persisted schema versions
+
+event_date consistency with occurred_at where appropriate
+
+Bronze duplicate count / duplicate rate measurement
+
+Curated event_id uniqueness
+
+lifecycle anomaly counts
+
+order lifecycle consistency
+
+business values that should remain valid after storage
+
+The quality model must remain layer-aware:
+
+Bronze may legitimately contain duplicate occurrences under at-least-once ingestion.
+
+Curated should not contain duplicate logical event_id values.
+
+The output should be a concise structured quality report containing:
+
+check name
+
+status
+
+observed value or count
+
+expected rule / threshold
+
+useful failure detail
+
+Required verification will include:
+
+a deterministic clean dataset passes expected checks
+
+a deliberately bad deterministic dataset triggers specific named checks
+
+tests assert the exact failed rule
+
+Bronze-vs-Curated duplicate expectations are verified correctly
+
+the report is understandable without reading implementation code
+
+Sprint 13 should not add Great Expectations, Soda / hosted quality services, ML anomaly detection, a production alerting platform, or arbitrary dozens of checks by default.
+
+Sprint 14 — Local Analytics Dashboard — Planned Scope
+
+Expected time:
+
+4–6 hours
+
+Objective:
+
+Expose the existing analytical data product through a simple local interface so a user can inspect the platform without manually writing or executing SQL for every question.
+
+Core learning:
+
+analytical serving layer
+
+separation between query/business logic and presentation
+
+practical local application state and filters
+
+turning engineering outputs into a usable data product
+
+Planned implementation direction:
+
+Build one lightweight zero-cost local dashboard.
+
+A simple Python-local tool such as Streamlit may be used only after current compatibility is verified when Sprint 14 begins.
+
+The dashboard must consume the existing DuckDB views / version-controlled SQL rather than recreating analytical formulas in UI code.
+
+Minimum useful capabilities:
+
+headline order / lifecycle metrics
+
+payment and cancellation rates
+
+duplicate metrics
+
+anomaly visibility
+
+schema-version visibility
+
+data-quality summary from Sprint 13
+
+date / event_date filtering where useful
+
+Tables and a small number of useful charts are acceptable, but correctness and clarity are more important than visual polish.
+
+The dashboard is not required to provide WebSocket-style live streaming. Fresh data may appear after a normal refresh or rerun, and the dashboard must not be marketed as real-time unless that behavior is explicitly implemented and verified.
+
+Required verification will include:
+
+query/data-loading helpers tested against deterministic known-answer data
+
+existing SQL / DuckDB remains the source of metric definitions
+
+fresh regenerated local data is reflected correctly
+
+a documented local launch command
+
+no cloud account, paid service, or secret
+
+a simple manual UI smoke check, with browser automation optional rather than required
+
+Sprint 14 should not become a frontend project. Do not add cloud deployment, authentication, a production web backend, a BI platform, a custom frontend framework, or real-time push infrastructure.
+
+Sprint 15 — Final Documentation / Portfolio Scope
+
+Sprint 15 remains the final project sprint.
+
+It now consolidates the complete working system into a portfolio artifact and includes the documentation intentionally deferred from earlier sprints.
+
+It must include, among other final-project work:
+
+README matching the real implementation
+
+architecture and data-flow diagrams
+
+quickstart / clean-clone instructions
+
+failure semantics
+
+schema evolution / compatibility documentation deferred from Sprint 10
+
+replay/backfill behavior
+
+data-quality rules and interpretation
+
+local dashboard usage
+
+design decisions and tradeoffs
+
+limitations
+
+what would change in production
+
+demo guide
+
+interview preparation
+
+The final demo should be able to demonstrate the complete system, including:
+
+Kafka producer and partitions
+
+consumer-group behavior
+
+poison event to DLQ
+
+crash / replay
+
+raw duplicates and Curated deduplication
+
+mixed schema versions
+
+DuckDB analytics
+
+offline replay/backfill from existing Bronze
+
+data-quality report
+
+local analytics dashboard
+
+Planning Rationale
+
+The three added sprints were preferred over adding large unrelated technologies because they extend the architecture that already exists.
+
+The project progression is now:
+
+Kafka / Contracts
+
+-> Reliable Ingestion
+
+-> Bronze Parquet
+
+-> Curated Deduplication
+
+-> DuckDB Analytics
+
+-> Schema Evolution
+
+-> Observability / Tests / Portability
+
+-> Replay / Backfill
+
+-> Data Quality
+
+-> Local Analytical Serving
+
+-> Final Documentation / Portfolio
+
+This adds practical recovery, trust, and usability while keeping the project focused on Data Engineering rather than technology collection.
+
+Scope Discipline Preserved
+
+The project remains ZERO COST.
+
+The roadmap extension does not justify adding by default:
+
+Schema Registry
+
+exactly-once / Kafka transactions
+
+S3 / paid cloud storage
+
+Iceberg / Delta Lake
+
+Spark
+
+dbt
+
+Airflow
+
+Kubernetes
+
+Prometheus / Grafana
+
+hosted BI
+
+paid services
+
+new infrastructure simply for portfolio logos
+
+Technology additions must still pass the project Technology Gate and solve a concrete current problem.
+
+Current Project Status After Planning Update
+
+Sprint 0–9 are fully COMPLETE AND VERIFIED.
+
+Sprint 10 is IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED, with full compatibility documentation deferred to Sprint 15.
+
+Sprint 11–15 have not started.
+
+Current Step
+
+Begin Sprint 11 — Observability, Tests, CI, and Portability.
+
+Next Session
+
+Before changing code:
+
+inspect the actual updated repository / ZIP
+
+read PROJECT_MASTER_GUIDE.md in full
+
+read LEARNING_PROFILE.md in full
+
+read PROJECT_STATE.md in full
+
+read DAILY_REPORT.md in full
+
+Then read the exact Sprint 11 scope and Definition of Done from the updated Master Guide.
+
+Do not jump directly to Sprint 12–14 because they were newly added.
+
+Do not repeat Sprint 0–10 experiments unless repository inspection reveals a real regression or a Sprint Definition of Done gap.
+
+Sprint 11 remains the only next implementation step.

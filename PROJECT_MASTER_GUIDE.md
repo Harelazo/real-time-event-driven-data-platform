@@ -42,9 +42,15 @@ Consumer + Validation
 ↓
 Reliable processing
 ↓
-Micro-batched Parquet
+Micro-batched Parquet (Bronze)
 ↓
 DuckDB curated / analytical layer
+↓
+Dataset-level data quality checks
+↓
+Local analytics dashboard
+
+Offline replay/backfill should use the existing Bronze Parquet data as a durable source to rebuild downstream analytical state when needed, without requiring source-event regeneration or Kafka replay by default.
 
 Core learning themes
 
@@ -80,6 +86,14 @@ Partitioned analytical storage
 
 DuckDB query-on-files
 
+Offline replay and backfill from durable Bronze data
+
+Idempotent downstream reprocessing
+
+Dataset-level data quality and business invariants
+
+Lightweight analytical serving through a local dashboard
+
 Observability
 
 Failure testing
@@ -88,11 +102,11 @@ Engineering tradeoffs
 
 Planned effort
 
-Expected total: approximately 40–70 hours
+Expected total: approximately 50–85 hours
 
-Planning target: approximately 50–55 hours
+Planning target: approximately 65–70 hours
 
-This is not a requirement to fill 70 hours. If the project reaches its learning and portfolio goals earlier, stop. A finished, understood project is more valuable than endless polish.
+This is not a requirement to fill 85 hours. If the project reaches its learning and portfolio goals earlier, stop. A finished, understood project is more valuable than endless polish.
 
 Hard constraint
 
@@ -529,11 +543,26 @@ valid │         │ invalid /
 │ partitioned by event_date  │
 └──────────────┬─────────────┘
 │
+├──────────────→ Offline Replay / Backfill
+│                bounded downstream rebuild
+│
 ▼
 ┌────────────────────────────┐
 │ DuckDB                     │
 │ curated / deduplicated     │
 │ analytics                  │
+└──────────────┬─────────────┘
+│
+▼
+┌────────────────────────────┐
+│ Data Quality Checks        │
+│ dataset / lifecycle rules  │
+└──────────────┬─────────────┘
+│
+▼
+┌────────────────────────────┐
+│ Local Analytics Dashboard  │
+│ existing metrics / views   │
 └────────────────────────────┘
 
 Topic Design
@@ -866,11 +895,15 @@ shipment without payment, if that becomes an explicit business rule
 
 duplicate logical events
 
-No dashboard requirement
+Dashboard timing
 
-SQL plus a reproducible demo is enough.
+A lightweight local analytics dashboard is now part of the baseline project plan, but it is intentionally deferred to Sprint 14.
 
-Do not spend project time building a dashboard unless there is a specific later reason.
+Sprint 9 should still remain focused on SQL, DuckDB, lifecycle reconstruction, and analytical correctness. Do not mix UI work into Sprint 9.
+
+The dashboard should consume the existing DuckDB views / version-controlled SQL rather than duplicate analytical business logic in the UI.
+
+No hosted BI platform, cloud deployment, authentication system, or production web application is required.
 
 Proposed Core Technology Stack
 
@@ -959,6 +992,16 @@ DuckDB
 Purpose:
 
 Query Parquet directly and build a curated/deduplicated analytical layer without repeating the PostgreSQL warehouse architecture.
+
+Lightweight local dashboard library — planned, not permanently locked
+
+Purpose:
+
+Expose the existing DuckDB analytics through a simple local interface in Sprint 14.
+
+A tool such as Streamlit may be used if its current Python compatibility, local setup, and maintenance cost remain appropriate when Sprint 14 begins. Re-verify before adding the dependency.
+
+The UI library is an implementation mechanism, not a major architecture goal.
 
 pytest
 
@@ -1061,22 +1104,22 @@ src/
 config.py
 
 contracts/
-  events.py
+events.py
 
 producer/
-  generator.py
-  app.py
+generator.py
+app.py
 
 consumer/
-  app.py
-  processor.py
-  dlq.py
+app.py
+processor.py
+dlq.py
 
 storage/
-  parquet_sink.py
+parquet_sink.py
 
 analytics/
-  queries.sql
+queries.sql
 
 tests/
 unit/
@@ -1284,6 +1327,30 @@ System verifiable and portable
 
 12
 
+Replay + Backfill
+
+3–5
+
+Offline downstream rebuild from Bronze
+
+13
+
+Data Quality
+
+3–5
+
+Dataset-level quality checks and report
+
+14
+
+Local Analytics Dashboard
+
+4–6
+
+Usable local analytical interface
+
+15
+
 Portfolio Finish
 
 4–6
@@ -1328,7 +1395,7 @@ why Airflow is not included now
 
 No separate ADR/decision files are required. The goal is understanding the decisions, not producing decision-documentation artifacts.
 
-README is intentionally deferred to Sprint 12, when the working system exists and the documentation can reflect reality.
+README is intentionally deferred to Sprint 15, when the complete working system exists and the documentation can reflect reality.
 
 verify currently supported versions for:
 
@@ -2248,6 +2315,12 @@ historical Parquet files do not need to be deleted
 
 student can explain when a Schema Registry might become justified
 
+Current planning note
+
+The technical implementation and verification of schema evolution may be completed in Sprint 10 while the full compatibility documentation is intentionally consolidated into Sprint 15 with the rest of the final project documentation.
+
+Until that documentation exists, Sprint 10 may be described as IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED, but it should not be marked COMPLETE AND VERIFIED against the full Sprint 10 Definition of Done.
+
 Do NOT build yet
 
 Schema Registry by default
@@ -2396,7 +2469,199 @@ What failure can we currently not understand without them?
 
 If there is no strong answer, do not add them.
 
-Sprint 12 — Portfolio Finish, Demo, and Interview Preparation
+Sprint 12 — Replay and Backfill
+
+Expected time
+
+3–5 hours
+
+Objective
+
+Demonstrate that downstream analytical state can be rebuilt from already-captured Bronze Parquet data without regenerating source events and without requiring Kafka replay by default.
+
+Learn
+
+replay vs backfill vs reprocessing
+
+Bronze as a durable source of truth for downstream rebuilds
+
+idempotent rebuilds
+
+bounded / selective backfills
+
+separation between ingestion and downstream processing
+
+deterministic reprocessing
+
+Implement
+
+Create one small offline replay/backfill path that starts from existing Bronze Parquet.
+
+The backfill should reuse the existing curated / SQL logic rather than create a second competing transformation implementation.
+
+Support:
+
+full downstream rebuild
+
+and, if it remains simple and useful, a bounded rebuild by event_date or another existing natural partition boundary
+
+The exact derived output may be a rebuilt analytical artifact, materialized local output, or deterministic backfill result/report. Review the current repository at Sprint 12 start and choose the smallest option that teaches the concept without creating an unnecessary new storage layer.
+
+Important invariants
+
+Bronze input is treated as immutable source data.
+
+A backfill must not require source-event regeneration.
+
+A backfill must not silently append duplicate derived results on every rerun.
+
+A failed backfill must not corrupt the trusted Bronze source.
+
+Testing / verification
+
+Run the rebuild using existing Bronze data with Kafka stopped / unused.
+
+Verify a repeated run produces the same logical downstream result.
+
+Verify Bronze files are unchanged.
+
+Verify known-answer lifecycle / analytics results match the source data.
+
+If bounded backfill is implemented, verify only the requested scope is rebuilt or affected.
+
+Definition of Done
+
+The student can explain the difference between Kafka replay, offline replay, backfill, and reprocessing in this project.
+
+Downstream state can be rebuilt from Bronze without regenerating source events.
+
+Repeated execution is deterministic and does not accumulate accidental duplicates.
+
+The implementation reuses existing transformation logic instead of forking business logic.
+
+No Kafka broker is required for the offline backfill path itself.
+
+Do NOT build yet
+
+Airflow
+
+Spark
+
+distributed backfill orchestration
+
+new object storage
+
+a second transformation framework
+
+Red flag checkpoint
+
+If replay/backfill requires creating a large new data lake architecture merely to rebuild a small local analytical result, stop and reduce the scope. The learning goal is safe reprocessing, not lakehouse expansion.
+
+Sprint 13 — Data Quality
+
+Expected time
+
+3–5 hours
+
+Objective
+
+Add explicit dataset-level quality checks beyond per-event Pydantic contract validation.
+
+Learn
+
+schema / contract validation vs data quality
+
+row-level vs dataset-level checks
+
+business invariants
+
+layer-specific expectations
+
+quality thresholds
+
+PASS / WARN / FAIL style reporting where useful
+
+Implement
+
+Build a small Data Quality runner using the existing Python + DuckDB stack.
+
+Do not introduce a heavy quality framework by default.
+
+Checks should be meaningful for the actual architecture and may include:
+
+required identity / Kafka metadata fields are not NULL
+
+supported persisted schema versions
+
+event_date is consistent with occurred_at where appropriate
+
+Bronze duplicate count / duplicate rate is measured rather than automatically treated as corruption
+
+curated event_id uniqueness
+
+lifecycle anomaly counts
+
+order creation / payment / cancellation / shipment consistency
+
+positive or otherwise valid business values that should remain true after storage
+
+The quality system should distinguish expectations by layer. For example, duplicates may be valid and measurable in Bronze but should not remain as duplicate logical events in Curated.
+
+Produce a concise structured quality result/report containing:
+
+check name
+
+status
+
+observed value or count
+
+expected rule / threshold
+
+useful failure detail
+
+Keep thresholds explicit and explainable. Do not invent arbitrary production SLOs merely to create red/green output.
+
+Testing / verification
+
+A deterministic clean dataset passes the checks expected to pass.
+
+A deliberately bad deterministic dataset triggers the intended named checks.
+
+Tests verify the specific failed rule, not merely that "something failed."
+
+Bronze-vs-Curated duplicate expectations are tested correctly.
+
+The report is understandable without reading the implementation.
+
+Definition of Done
+
+The student can explain why a Pydantic-valid event can still contribute to a bad dataset.
+
+Quality checks exist at the appropriate dataset/layer level.
+
+Clean and deliberately bad datasets produce predictable results.
+
+Failures identify which rule was violated and why.
+
+The implementation remains zero-cost and uses the existing data stack.
+
+Do NOT build yet
+
+Great Expectations or another large framework by default
+
+Soda / hosted quality services
+
+ML-based anomaly detection
+
+production alerting platform
+
+arbitrary dozens of checks
+
+Red flag checkpoint
+
+If the quality suite mostly repeats Pydantic field validation, stop. Sprint 13 must add dataset-level or cross-event guarantees that were not already proven at ingestion time.
+
+Sprint 14 — Local Analytics Dashboard
 
 Expected time
 
@@ -2404,7 +2669,99 @@ Expected time
 
 Objective
 
-Turn a working system into a portfolio artifact that a recruiter/interviewer can understand quickly and that the student can explain deeply.
+Expose the existing analytical data product through a simple local interface so the project can be explored without manually writing or running SQL for every question.
+
+Learn
+
+analytical serving layer
+
+separation between query/business logic and presentation
+
+local application state and filters at a practical level
+
+turning engineering outputs into a usable data product
+
+Implement
+
+Build one lightweight local dashboard.
+
+Prefer a simple Python-local tool such as Streamlit if current compatibility is verified when the sprint begins. Another equally lightweight local option is acceptable if it better serves the same goal.
+
+The dashboard should read from existing DuckDB views / version-controlled SQL and should not recreate analytical formulas in UI code.
+
+Minimum useful capabilities
+
+headline order / lifecycle metrics
+
+payment and cancellation rates
+
+duplicate metrics
+
+anomaly visibility
+
+schema-version visibility
+
+data-quality summary from Sprint 13
+
+date / event_date filtering where it is useful and already supported by the data
+
+The dashboard may include tables and a small number of useful charts, but visual polish is secondary to correctness and clarity.
+
+No requirement for live WebSocket-style streaming. Fresh data may appear after a normal refresh / rerun. Do not market the dashboard itself as "real-time" unless that behavior is explicitly implemented and verified.
+
+Testing / verification
+
+Dashboard query/data-loading helpers are tested against deterministic known-answer data.
+
+Existing SQL / DuckDB logic remains the source of metric definitions.
+
+Fresh regenerated local data is reflected correctly in the dashboard.
+
+The dashboard launches from a documented local command.
+
+No cloud account, paid service, or secret is required.
+
+A simple manual smoke check is acceptable for the UI rendering itself; do not spend disproportionate time building browser automation unless a real bug requires it.
+
+Definition of Done
+
+A user can inspect the main analytical results without writing SQL.
+
+The UI does not duplicate core analytics/business logic.
+
+The dashboard works locally from the documented setup.
+
+The dashboard exposes meaningful existing results rather than decorative charts.
+
+The student can explain where the data comes from and which layer owns each calculation.
+
+Do NOT build yet
+
+cloud deployment
+
+user authentication
+
+production web backend
+
+BI platform
+
+custom frontend framework
+
+real-time push infrastructure
+
+Red flag checkpoint
+
+If Sprint 14 becomes primarily CSS, chart tweaking, or frontend engineering, stop. The dashboard exists to make the data platform inspectable and portfolio-friendly, not to turn Project 4 into a web-development project.
+
+Sprint 15 — Portfolio Finish, Demo, and Interview Preparation
+
+Expected time
+
+4–6 hours
+
+Objective
+
+Turn the complete working system into a portfolio artifact that a recruiter/interviewer can understand quickly and that the student can explain deeply.
 
 Learn
 
@@ -2434,6 +2791,14 @@ core concepts
 
 failure semantics
 
+schema evolution / compatibility behavior
+
+replay / backfill behavior
+
+data-quality approach
+
+local dashboard usage
+
 design decisions
 
 tradeoffs
@@ -2452,11 +2817,19 @@ event/data flow
 
 failure/replay flow if useful
 
+offline replay/backfill flow if useful
+
 Documentation
 
 demo guide
 
 failure semantics document
+
+schema evolution / compatibility documentation deferred from Sprint 10
+
+replay/backfill behavior
+
+data-quality rules / interpretation
 
 known limitations
 
@@ -2500,17 +2873,31 @@ mixed schema versions
 
 DuckDB analytics
 
+offline replay/backfill from existing Bronze
+
+data-quality report with explainable checks
+
+local analytics dashboard
+
 Definition of Done
 
 Interviewer can understand within minutes why Project 4 is different from Project 3.
 
 Every important README claim has code/test/demo evidence.
 
+Sprint 10 compatibility behavior is fully documented.
+
+Replay/backfill and data-quality behavior are documented accurately.
+
 No documentation drift.
 
 Student can explain failure semantics without reading the code.
 
+Student can explain schema evolution, offline backfill, and dataset-level data quality in their own words.
+
 Clean-clone demo works.
+
+Dashboard can be launched locally from the documented setup.
 
 Do NOT build before finishing
 
@@ -2921,6 +3308,38 @@ mixed stream works
 
 unsupported version is rejected/DLQ'd
 
+Replay / backfill tests
+
+existing Bronze can rebuild downstream state without Kafka
+
+repeated rebuild produces the same logical result
+
+Bronze input remains unchanged
+
+bounded backfill behavior is verified if bounded mode is implemented
+
+known-answer downstream results match the source data
+
+Data quality tests
+
+clean deterministic dataset produces expected PASS results
+
+deliberately bad deterministic data triggers specific named checks
+
+Bronze and Curated layer expectations are distinguished correctly
+
+quality output reports observed values / rule details
+
+Dashboard tests / smoke checks
+
+query/data-loading helpers use existing DuckDB / SQL definitions
+
+known-answer metrics are displayed from the correct underlying results
+
+fresh local data is reflected correctly
+
+manual local launch smoke check is documented; full browser automation is optional
+
 Portability / smoke test
 
 Fresh clone → setup → end-to-end path.
@@ -3029,6 +3448,36 @@ v1/v2 can coexist.
 
 Unsupported future version is handled intentionally.
 
+Compatibility behavior is documented by the final documentation sprint.
+
+Replay / backfill
+
+Existing Bronze data can rebuild downstream analytical state without regenerating source events.
+
+The offline rebuild path does not require Kafka by default.
+
+Repeated rebuilds are deterministic and do not accumulate accidental duplicate derived state.
+
+Bronze remains unchanged by the backfill process.
+
+Data quality
+
+Dataset-level checks exist beyond ingestion-time contract validation.
+
+Layer-specific expectations are explicit, especially Bronze-vs-Curated duplicate behavior.
+
+Clean and deliberately bad deterministic datasets produce predictable named results.
+
+Quality failures are understandable from the report.
+
+Local dashboard
+
+A zero-cost local dashboard exposes the existing analytical results.
+
+Core metric definitions remain in DuckDB / version-controlled SQL rather than being duplicated in UI code.
+
+The dashboard works from documented local setup and reflects fresh local data.
+
 Observability
 
 Logs contain enough context to investigate failures.
@@ -3056,6 +3505,14 @@ README matches the real code.
 Architecture diagram matches the real code.
 
 Failure semantics are documented.
+
+Schema evolution / compatibility behavior is documented.
+
+Replay/backfill behavior is documented.
+
+Data-quality rules and layer expectations are documented.
+
+Dashboard launch / usage is documented.
 
 Demo guide is reproducible.
 
@@ -3144,6 +3601,38 @@ What is the small-files problem?
 What is the difference between a Kafka partition and a Parquet/data partition?
 
 Why partition by date first?
+
+Replay / backfill
+
+What is the difference between replaying from Kafka and rebuilding from Bronze?
+
+Why can Bronze act as a durable source for downstream reprocessing?
+
+What makes a backfill safe to rerun?
+
+Why should a backfill avoid mutating Bronze?
+
+When would a bounded date backfill be preferable to a full rebuild?
+
+Data quality
+
+What is the difference between contract validation and dataset-level data quality?
+
+Why can duplicates be acceptable in Bronze but not in Curated?
+
+What is a cross-event / lifecycle invariant?
+
+Why should quality rules be layer-specific?
+
+How do you avoid arbitrary thresholds that look impressive but mean nothing?
+
+Analytical serving
+
+Why does the dashboard reuse DuckDB / SQL rather than calculate metrics in the UI?
+
+Why is a local dashboard enough for this portfolio scope?
+
+Why do you not call the dashboard itself real-time by default?
 
 Contracts
 
@@ -3288,6 +3777,12 @@ DLQ
 Parquet
 
 deduplicated analytics
+
+offline replay / backfill
+
+dataset-level data quality
+
+local analytical serving
 
 Together
 
