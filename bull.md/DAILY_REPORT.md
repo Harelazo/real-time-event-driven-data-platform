@@ -1,6 +1,6 @@
 DAILY REPORT
 
-Last updated: 2026-08-27
+Last updated: 2026-08-28
 
 Current Project Status
 
@@ -32,7 +32,7 @@ Sprint 11 — COMPLETE AND VERIFIED
 
 Sprint 12 — COMPLETE AND VERIFIED
 
-Sprint 13 — NOT STARTED
+Sprint 13 — COMPLETE AND VERIFIED
 
 Sprint 14 — NOT STARTED
 
@@ -42,7 +42,7 @@ Sprint 10 still has one intentionally deferred Definition of Done item: full sch
 
 Current next step:
 
-Begin Sprint 13 — Data Quality.
+Begin Sprint 14 — Local Analytics Dashboard.
 
 Current System
 
@@ -69,6 +69,10 @@ Curated deduplicated view
 Order lifecycle
 ↓
 Metrics / event sequence / anomalies / analytics
+↓
+Data Quality Runner
+↓
+PASS / WARN / FAIL structured report
 
 Invalid events:
 
@@ -666,7 +670,7 @@ Full Rebuild
 
 A full rebuild reads all Bronze event-date partitions:
 
-data/bronze/order_events/event_date=*/*.parquet
+data/bronze/order_events/event_date=/.parquet
 
 and recreates the downstream DuckDB views.
 
@@ -737,7 +741,7 @@ Tests snapshot the Bronze Parquet files before and after rebuild.
 Verified:
 
 Bronze before rebuild
-=
+
 Bronze after rebuild
 
 The Sprint 12 path only reads Bronze.
@@ -929,6 +933,430 @@ Bronze = captured historical facts
 Curated / lifecycle / metrics / anomalies
 = derived analytical state that can be rebuilt
 
+Sprint 13 — Data Quality
+
+Status:
+
+COMPLETE AND VERIFIED
+
+Sprint 13 objective:
+
+Add dataset-level data-quality checks beyond per-event Pydantic validation, using the existing Python + DuckDB stack and the existing analytical views.
+
+The Sprint 13 implementation intentionally keeps data quality layer-aware.
+
+Core mental model:
+
+Pydantic validation
+= is one event structurally and contractually valid?
+
+Data Quality
+= does the stored dataset, across rows, layers, and event sequences, still satisfy the system's guarantees?
+
+A single event can be valid by itself while still participating in a bad lifecycle or inconsistent stored dataset.
+
+Data Quality Module
+
+Added:
+
+src/quality/runner.py
+
+src/quality/app.py
+
+The runner defines a structured result model:
+
+QualityCheckResult
+
+Each result contains:
+
+check_name
+
+status
+
+observed
+
+expected
+
+details
+
+Supported statuses:
+
+PASS
+
+WARN
+
+FAIL
+
+The report therefore explains what was checked, what was observed, what rule was expected, and why the result passed, warned, or failed.
+
+Layer-Specific Duplicate Semantics
+
+Sprint 13 verifies explicitly that duplicate expectations differ by layer.
+
+Bronze:
+
+duplicate event occurrences are allowed under at-least-once ingestion
+
+duplicates are measured
+
+a duplicate count greater than zero produces WARN rather than FAIL
+
+Curated:
+
+event_id must be unique
+
+any duplicate event_id remaining after Curated deduplication is a broken guarantee
+
+such a result produces FAIL
+
+Verified mental model:
+
+Bronze duplicate
+→ observable / expected under at-least-once
+→ WARN
+
+Curated duplicate
+→ deduplication guarantee broken
+→ FAIL
+
+No arbitrary duplicate threshold was introduced.
+
+Bronze Dataset Checks
+
+The runner verifies required stored identity and Kafka metadata fields.
+
+Required fields checked include:
+
+event_id
+
+order_id
+
+event_type
+
+schema_version
+
+occurred_at
+
+kafka_topic
+
+kafka_partition
+
+kafka_offset
+
+ingested_at
+
+event_date
+
+Missing required values produce FAIL and the failure details identify which fields are missing.
+
+Schema-Version Compatibility Check
+
+Persisted event_type / schema_version combinations are checked against the contracts currently supported by the project.
+
+Supported combinations:
+
+order_created v1
+
+order_created v2
+
+payment_completed v1
+
+order_cancelled v1
+
+order_shipped v1
+
+Example invalid stored combination:
+
+payment_completed v2
+
+Such a persisted combination produces FAIL.
+
+Event-Date Consistency Check
+
+The runner verifies:
+
+event_date
+
+CAST(occurred_at AS DATE)
+
+This protects the event-date partitioning guarantee used by analytics and bounded backfill.
+
+A mismatch produces FAIL.
+
+Stored Business-Value Check
+
+For stored order_created records, Sprint 13 verifies that:
+
+amount > 0
+
+item_count > 0
+
+This verifies that core business invariants remain valid in the stored dataset after normalization / persistence.
+
+Lifecycle / Cross-Event Quality
+
+Sprint 13 does not duplicate lifecycle logic.
+
+Instead, the Data Quality runner reuses the existing:
+
+sql/order_event_sequence.sql
+
+sql/order_anomalies.sql
+
+The following lifecycle guarantees are exposed as explicit quality checks:
+
+Every order begins with order_created
+
+Every shipment has a prior payment_completed event
+
+An order is not shipped after cancellation
+
+The corresponding existing anomaly types are:
+
+first_event_is_not_order_created
+
+shipment_without_prior_payment
+
+shipment_after_cancellation
+
+If any of these anomalies are present, the related Data Quality check returns FAIL with an observed count and clear explanation.
+
+This demonstrates the cross-event Data Quality concept:
+
+Each individual event can be valid under Pydantic
+
+while
+
+the sequence of valid events for an order can still be logically invalid.
+
+Quality Report / CLI
+
+Added:
+
+src/quality/app.py
+
+The command:
+
+python -m quality.app
+
+runs Data Quality against the existing Bronze dataset.
+
+Execution path:
+
+existing Bronze Parquet
+↓
+rebuild_downstream_views(...)
+↓
+Bronze / Curated / lifecycle / anomalies views
+↓
+run_quality_checks(...)
+↓
+structured JSON report
+
+The CLI does not require:
+
+Producer
+
+Kafka replay
+
+Consumer
+
+source-event regeneration
+
+It reuses the existing offline downstream rebuild path from Sprint 12.
+
+Overall Report Status
+
+The structured report summarizes:
+
+total_checks
+
+passed
+
+warnings
+
+failed
+
+and produces an overall status.
+
+Overall status semantics:
+
+FAIL
+when at least one hard guarantee fails
+
+WARN
+when there are warnings but no failures
+
+PASS
+when there are neither warnings nor failures
+
+Data Quality Tests
+
+Added:
+
+tests/test_quality_runner.py
+
+tests/test_quality_report.py
+
+The tests verify:
+
+a deterministic clean dataset passes expected checks
+
+Bronze duplicates produce WARN
+
+Curated duplicates produce FAIL
+
+Bronze and Curated therefore have different duplicate expectations
+
+missing required stored fields produce a named FAIL
+
+unsupported stored schema-version combinations produce a named FAIL
+
+event_date / occurred_at mismatch produces a named FAIL
+
+invalid stored order_created values produce a named FAIL
+
+orders whose first event is not order_created produce FAIL
+
+shipment without prior payment produces FAIL
+
+shipment after cancellation produces FAIL
+
+structured quality reports retain check name, status, observed value, expected rule, and useful details
+
+Focused Verification
+
+The Sprint 13 focused tests were run using:
+
+python -m pytest -q tests/test_quality_runner.py tests/test_quality_report.py
+
+Result:
+
+5 passed
+
+Real Dataset Verification
+
+The Data Quality CLI was run against the repository's existing Bronze dataset using:
+
+python -m quality.app
+
+Observed result:
+
+total_checks = 9
+
+passed = 8
+
+warnings = 1
+
+failed = 0
+
+overall_status = WARN
+
+The single warning was:
+
+bronze_duplicate_events
+
+Observed duplicate occurrences:
+
+1
+
+This is expected and valid under the project's at-least-once ingestion model.
+
+The important downstream verification was:
+
+Bronze duplicate count = 1
+→ WARN
+
+Curated duplicate event_id count = 0
+→ PASS
+
+Therefore the existing Curated deduplication guarantee is working as intended on the real dataset.
+
+All hard Data Quality guarantees passed on the real dataset.
+
+Full Regression Verification
+
+After Sprint 13 implementation, the complete project test suite was run using:
+
+python -m pytest -q
+
+and passed.
+
+No regressions were observed in the completed Sprint 0–12 behavior.
+
+Sprint 13 Definition of Done
+
+Explain why a Pydantic-valid event can still belong to a bad dataset
+
+VERIFIED.
+
+Dataset / layer-level quality checks exist
+
+VERIFIED.
+
+Checks cover Bronze, Curated, and lifecycle behavior.
+
+A clean deterministic dataset and intentionally bad datasets produce expected outcomes
+
+VERIFIED.
+
+Failures clearly identify which rule failed and why
+
+VERIFIED.
+
+Each result includes check_name, status, observed, expected, and details.
+
+Bronze and Curated duplicate expectations differ explicitly
+
+VERIFIED.
+
+Bronze duplicate occurrence:
+
+WARN
+
+Curated duplicate event_id:
+
+FAIL
+
+Zero-cost requirement
+
+VERIFIED.
+
+The implementation uses only the existing Python + DuckDB + SQL stack.
+
+No external Data Quality framework, cloud service, paid infrastructure, or monitoring platform was added.
+
+Sprint 13 Result
+
+Sprint 13 — COMPLETE AND VERIFIED
+
+The major architectural improvement is:
+
+Before Sprint 13:
+individual events were validated
+and downstream analytics could expose anomalies
+
+After Sprint 13:
+stored datasets have explicit layer-level guarantees
++
+Bronze quality is measured without treating expected at-least-once duplicates as corruption
++
+Curated uniqueness is enforced as a hard quality rule
++
+stored schema / metadata / partition invariants are checked
++
+cross-event lifecycle anomalies become explicit Data Quality failures
++
+quality results are emitted as a structured, understandable report
+
+Important mental model:
+
+Pydantic validation
+= one event is valid
+
+Data Quality
+= the dataset and its event relationships still satisfy the guarantees of the layer
+
 Updated Roadmap
 
 Sprint 12 — Replay and Backfill
@@ -957,9 +1385,37 @@ full-suite regression verification
 
 Sprint 13 — Data Quality
 
-NOT STARTED.
+COMPLETE AND VERIFIED.
 
-Will add dataset-level quality checks beyond Pydantic validation.
+Implemented:
+
+layer-aware Bronze / Curated / lifecycle quality checks
+
+structured PASS / WARN / FAIL results
+
+required-field checks
+
+supported schema-version checks
+
+event_date consistency checks
+
+stored business-value checks
+
+Bronze duplicate measurement with WARN semantics
+
+Curated event_id uniqueness with FAIL semantics
+
+reuse of existing lifecycle anomaly SQL
+
+structured JSON report
+
+offline Data Quality CLI
+
+clean and intentionally bad deterministic test datasets
+
+real Bronze verification
+
+full-suite regression verification
 
 Sprint 14 — Local Analytics Dashboard
 
@@ -1001,7 +1457,7 @@ Sprint 10 may be relabeled fully COMPLETE AND VERIFIED after its deferred compat
 
 Next Conversation
 
-Before starting Sprint 13:
+Before starting Sprint 14:
 
 Inspect the actual latest repository / ZIP.
 
@@ -1021,10 +1477,14 @@ Confirm Sprint 11 COMPLETE AND VERIFIED.
 
 Confirm Sprint 12 COMPLETE AND VERIFIED.
 
-Read the exact Sprint 13 scope and Definition of Done from the Master Guide before proposing implementation.
+Confirm Sprint 13 COMPLETE AND VERIFIED.
 
-Inspect the existing contracts, Bronze, Curated, lifecycle, metrics, anomalies, replay/backfill code, and relevant tests before deciding where dataset-level data-quality checks belong.
+Read the exact Sprint 14 scope and Definition of Done from the Master Guide before proposing implementation.
+
+Inspect the existing DuckDB analytics, Curated views, lifecycle, metrics, anomalies, Data Quality runner/report, replay/backfill path, and relevant tests before deciding how the local analytics dashboard should consume existing logic.
+
+Do not duplicate analytical formulas in the dashboard if the existing SQL / views already provide them.
 
 Do not repeat verification for completed sprints unless repository inspection reveals a real regression.
 
-Do not jump ahead to Sprint 14–15 while implementing Sprint 13.
+Do not jump ahead to Sprint 15 while implementing Sprint 14.
