@@ -34,7 +34,7 @@ Sprint 12 — COMPLETE AND VERIFIED
 
 Sprint 13 — COMPLETE AND VERIFIED
 
-Sprint 14 — NOT STARTED
+Sprint 14 — COMPLETE AND VERIFIED
 
 Sprint 15 — NOT STARTED
 
@@ -42,7 +42,7 @@ Sprint 10 still has one intentionally deferred Definition of Done item: full sch
 
 Current next step:
 
-Begin Sprint 14 — Local Analytics Dashboard.
+Begin Sprint 15 — Portfolio Finish, Demo, and Interview Preparation.
 
 Current System
 
@@ -73,6 +73,10 @@ Metrics / event sequence / anomalies / analytics
 Data Quality Runner
 ↓
 PASS / WARN / FAIL structured report
+↓
+Dashboard data-loading layer
+↓
+Streamlit Local Analytics Dashboard
 
 Invalid events:
 
@@ -1357,6 +1361,501 @@ Pydantic validation
 Data Quality
 = the dataset and its event relationships still satisfy the guarantees of the layer
 
+Sprint 14 — Local Analytics Dashboard
+
+Status:
+
+COMPLETE AND VERIFIED
+
+Sprint 14 objective:
+
+Expose the existing analytical data product through a simple local interface so the project can be explored without manually writing or running SQL for every question.
+
+The dashboard was intentionally implemented as a thin serving / presentation layer over the analytics that already existed.
+
+Architectural mental model:
+
+existing Bronze Parquet
+↓
+rebuild_downstream_views(...)
+↓
+existing Curated / lifecycle / metrics / anomaly SQL
++
+existing Data Quality runner
+↓
+dashboard data-loading layer
+↓
+Streamlit presentation layer
+
+The dashboard does not become a second analytics engine.
+
+Core rule verified during implementation:
+
+The UI may choose data scope and presentation.
+
+The existing DuckDB views / version-controlled SQL remain the source of metric and anomaly definitions.
+
+Streamlit Compatibility
+
+Before implementation, current Streamlit compatibility with the project's Python 3.14 runtime was rechecked as required by the Master Guide.
+
+Streamlit was confirmed suitable for the current environment.
+
+Added runtime dependency:
+
+streamlit==1.62.0
+
+The dependency was added to the main project dependencies in:
+
+pyproject.toml
+
+It is a runtime dependency rather than a dev-only dependency because the dashboard is part of the runnable project.
+
+The existing setup command:
+
+python -m pip install -e ".[dev]"
+
+therefore installs the dashboard dependency as part of a normal project setup.
+
+Dashboard Package
+
+Added:
+
+src/dashboard/init.py
+
+src/dashboard/data.py
+
+src/dashboard/app.py
+
+Data-Loading Layer
+
+Added:
+
+src/dashboard/data.py
+
+This module acts as the boundary between the existing analytical system and the UI.
+
+It does not redefine the analytical formulas.
+
+It opens a local DuckDB connection, rebuilds the existing downstream views, runs the existing Data Quality checks, and converts query results into Python structures that Streamlit can display.
+
+Main dashboard data includes:
+
+order metrics
+
+duplicate metrics
+
+anomalies
+
+schema-version visibility
+
+Data Quality report
+
+Important helper behavior:
+
+_fetch_one_dict(...)
+
+converts one DuckDB result row into a dictionary keyed by column name.
+
+_fetch_all_dicts(...)
+
+converts multiple DuckDB rows into a list of dictionaries.
+
+These helpers are presentation-serving utilities only.
+
+They do not contain business rules.
+
+Existing Analytics Reuse
+
+Order metrics are read from the existing:
+
+order_metrics
+
+view.
+
+The dashboard therefore reuses existing definitions for:
+
+total_orders
+
+paid_orders
+
+cancelled_orders
+
+shipped_orders
+
+payment_completion_rate
+
+cancellation_rate
+
+avg_creation_to_payment_seconds
+
+avg_creation_to_shipment_seconds
+
+The UI does not recalculate payment or cancellation rates.
+
+Lifecycle anomalies are read from the existing:
+
+order_anomalies
+
+view.
+
+The dashboard does not reimplement rules such as:
+
+first_event_is_not_order_created
+
+shipment_without_prior_payment
+
+shipment_after_cancellation
+
+Duplicate metrics reuse the existing Curated duplicate helper.
+
+The dashboard exposes:
+
+raw_count
+
+unique_event_count
+
+duplicate_count
+
+without changing the established Bronze / Curated duplicate semantics.
+
+Schema-Version Visibility
+
+The dashboard adds a simple visibility query over the stored Bronze data grouped by:
+
+event_type
+
+schema_version
+
+with an event count for each combination.
+
+This is a serving / inspection query rather than a new business rule.
+
+It allows the local UI to make schema evolution visible without changing the existing validation or normalization behavior.
+
+Data Quality Integration
+
+Sprint 14 reuses the existing Sprint 13 logic:
+
+run_quality_checks(...)
+
+build_quality_report(...)
+
+The dashboard displays:
+
+overall_status
+
+total checks
+
+passed checks
+
+warnings
+
+failed checks
+
+and the detailed structured check results.
+
+The UI therefore does not create a second Data Quality implementation.
+
+Local Streamlit UI
+
+Added:
+
+src/dashboard/app.py
+
+The dashboard provides a local browser interface containing:
+
+Overview
+
+Total Orders
+
+Payment Rate
+
+Cancellation Rate
+
+Bronze Duplicates
+
+Order Lifecycle
+
+Paid Orders
+
+Cancelled Orders
+
+Shipped Orders
+
+Unique Events
+
+Average creation-to-payment time
+
+Average creation-to-shipment time
+
+Duplicate Metrics table
+
+Schema Versions table
+
+Anomalies visibility
+
+Data Quality overall status and detailed checks
+
+Formatting helpers such as percentage and seconds formatting are intentionally presentation-only.
+
+For example:
+
+0.5
+
+is rendered as:
+
+50.0%
+
+but the UI does not calculate the 0.5 value itself.
+
+Event-Date Filter
+
+The dashboard includes a sidebar data-scope selector:
+
+All dates
+
+or
+
+Specific date
+
+When a specific date is selected, Streamlit passes the selected event_date into:
+
+load_dashboard_data(...)
+
+which passes it into the existing:
+
+rebuild_downstream_views(...)
+
+path.
+
+The important architectural distinction is:
+
+The UI changes the scope of the source data.
+
+It does not change or duplicate the definition of the analytics.
+
+Mental model:
+
+selected event_date
+↓
+existing bounded rebuild path
+↓
+existing analytical SQL
+↓
+existing metrics / anomalies
+↓
+dashboard presentation
+
+No UI-side metric formulas were introduced.
+
+Dashboard Tests
+
+Added:
+
+tests/test_dashboard_data.py
+
+The focused dashboard tests verify two different responsibilities.
+
+Known-Answer Analytics Test
+
+A deterministic generated dataset is written through the real normalization / Parquet path and loaded through the dashboard data layer.
+
+The dashboard loader is verified against known analytical results, including:
+
+4 total orders
+
+2 paid orders
+
+2 cancelled orders
+
+2 shipped orders
+
+50% payment completion rate
+
+50% cancellation rate
+
+expected lifecycle timing metrics
+
+zero duplicates for the clean deterministic dataset
+
+no lifecycle anomalies
+
+PASS Data Quality result
+
+This proves that the dashboard-serving layer consumes the existing analytics correctly.
+
+Event-Date Scope Test
+
+A deterministic two-day dataset is created.
+
+Observed scope behavior is verified as:
+
+All dates
+→ 20 Bronze events
+
+first event_date
+→ 10 Bronze events
+
+second event_date
+→ 10 Bronze events
+
+The schema-version row counts are also verified to follow the selected scope.
+
+This proves that event_date filtering affects the underlying data scope rather than merely changing UI text.
+
+Focused Verification
+
+The focused dashboard test file was run using:
+
+python -m pytest -q tests/test_dashboard_data.py
+
+Both dashboard tests passed.
+
+Manual UI Smoke Verification
+
+The dashboard was launched locally using:
+
+streamlit run src/dashboard/app.py
+
+The browser UI loaded successfully.
+
+The dashboard displayed the existing project analytics correctly.
+
+The All dates scope worked.
+
+The Specific date scope worked using event_date filtering.
+
+The dashboard remained usable without any cloud service, paid dependency, secret, authentication system, or production backend.
+
+A manual smoke check was intentionally used instead of browser automation because the Master Guide explicitly allows this and there was no real UI bug requiring heavier automation.
+
+Full Regression Verification
+
+After Sprint 14 implementation, the complete project test suite was run using:
+
+python -m pytest -q
+
+and passed.
+
+No regression was observed in the completed Sprint 0–13 behavior.
+
+Documented Local Launch Command
+
+The local dashboard launch command is:
+
+streamlit run src/dashboard/app.py
+
+This command must remain part of the final project usage documentation in Sprint 15.
+
+Sprint 14 Definition of Done
+
+A user can inspect the main analytical results without writing SQL
+
+VERIFIED.
+
+The dashboard exposes existing order metrics, lifecycle metrics, duplicate metrics, schema versions, anomalies, and Data Quality results.
+
+The UI does not duplicate core analytics / business logic
+
+VERIFIED.
+
+Existing DuckDB views, version-controlled SQL, duplicate helpers, rebuild logic, and Data Quality functions remain the source of truth.
+
+The dashboard works locally from the documented setup
+
+VERIFIED.
+
+Streamlit is a normal runtime dependency, the existing editable project installation installs it, and the local launch command was successfully used.
+
+The dashboard exposes meaningful existing results rather than decorative charts
+
+VERIFIED.
+
+The implementation prioritizes metrics, anomalies, schema versions, duplicates, Data Quality, and filtering.
+
+No unnecessary frontend engineering or chart-heavy work was added.
+
+The student can explain where the data comes from and which layer owns each calculation
+
+VERIFIED.
+
+Verified ownership model:
+
+Bronze Parquet
+= persisted source dataset
+
+rebuild_downstream_views(...)
+= selected downstream data scope and existing view reconstruction
+
+Curated / SQL views
+= deduplication, lifecycle, metric, sequencing, and anomaly logic
+
+Data Quality runner
+= dataset / layer guarantee evaluation
+
+dashboard/data.py
+= data-loading / serving boundary
+
+dashboard/app.py
+= presentation, local state, and filters
+
+Scope Discipline
+
+Sprint 14 did not add:
+
+cloud deployment
+
+user authentication
+
+production web backend
+
+BI platform
+
+custom frontend framework
+
+real-time push / WebSocket infrastructure
+
+Prometheus / Grafana
+
+paid services
+
+No Sprint 15 work was intentionally pulled into Sprint 14 beyond recording the command that Sprint 15 must include in the final documentation.
+
+Sprint 14 Result
+
+Sprint 14 — COMPLETE AND VERIFIED
+
+The major architectural improvement is:
+
+Before Sprint 14:
+The project already produced useful analytical and Data Quality results, but exploring them required knowing CLI commands, DuckDB views, or SQL.
+
+After Sprint 14:
+The same existing analytical data product is available through a lightweight local dashboard
++
+metric definitions remain owned by existing SQL / DuckDB logic
++
+Data Quality remains owned by the existing quality layer
++
+schema evolution is visible
++
+anomalies and duplicate behavior are inspectable
++
+event_date can change the analytical data scope
++
+the project is easier to demonstrate without turning it into a frontend project.
+
+Important mental model:
+
+The dashboard is a window into the data product.
+
+It is not a second place to implement the data product.
+
+Presentation chooses how results are shown.
+
+Existing analytical layers remain responsible for what those results mean.
+
 Updated Roadmap
 
 Sprint 12 — Replay and Backfill
@@ -1419,9 +1918,39 @@ full-suite regression verification
 
 Sprint 14 — Local Analytics Dashboard
 
-NOT STARTED.
+COMPLETE AND VERIFIED.
 
-Will expose existing DuckDB analytics through a lightweight local UI without duplicating business logic.
+Implemented:
+
+Streamlit local dashboard
+
+thin dashboard data-loading layer
+
+reuse of existing DuckDB / version-controlled SQL analytics
+
+headline order / lifecycle metrics
+
+payment and cancellation rates
+
+duplicate metrics
+
+anomaly visibility
+
+schema-version visibility
+
+Sprint 13 Data Quality summary and detailed checks
+
+All dates / Specific date event_date filtering
+
+deterministic known-answer dashboard tests
+
+event-date scope test
+
+manual local UI smoke verification
+
+documented local launch command
+
+full-suite regression verification
 
 Sprint 15 — Portfolio Finish, Demo, and Interview Preparation
 
@@ -1457,7 +1986,7 @@ Sprint 10 may be relabeled fully COMPLETE AND VERIFIED after its deferred compat
 
 Next Conversation
 
-Before starting Sprint 14:
+Before starting Sprint 15:
 
 Inspect the actual latest repository / ZIP.
 
@@ -1471,7 +2000,7 @@ Read this DAILY_REPORT.md.
 
 Confirm Sprint 0–9 COMPLETE AND VERIFIED.
 
-Confirm Sprint 10 IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED with documentation deferred to Sprint 15.
+Confirm Sprint 10 IMPLEMENTATION COMPLETE / TECHNICALLY VERIFIED with its intentionally deferred compatibility documentation now due in Sprint 15.
 
 Confirm Sprint 11 COMPLETE AND VERIFIED.
 
@@ -1479,12 +2008,24 @@ Confirm Sprint 12 COMPLETE AND VERIFIED.
 
 Confirm Sprint 13 COMPLETE AND VERIFIED.
 
-Read the exact Sprint 14 scope and Definition of Done from the Master Guide before proposing implementation.
+Confirm Sprint 14 COMPLETE AND VERIFIED.
 
-Inspect the existing DuckDB analytics, Curated views, lifecycle, metrics, anomalies, Data Quality runner/report, replay/backfill path, and relevant tests before deciding how the local analytics dashboard should consume existing logic.
+Read the exact Sprint 15 scope and Definition of Done from PROJECT_MASTER_GUIDE.md before proposing any work.
 
-Do not duplicate analytical formulas in the dashboard if the existing SQL / views already provide them.
+Inspect the complete current architecture, setup scripts, SQL analytics, schema evolution behavior, replay/backfill path, Data Quality layer, dashboard package, tests, CI, and existing documentation before deciding what final documentation or demo work is still missing.
 
-Do not repeat verification for completed sprints unless repository inspection reveals a real regression.
+Sprint 15 is the final portfolio / demo / interview-preparation sprint.
 
-Do not jump ahead to Sprint 15 while implementing Sprint 14.
+Complete the full schema-evolution / compatibility documentation intentionally deferred from Sprint 10.
+
+Document dashboard usage, including:
+
+streamlit run src/dashboard/app.py
+
+Do not change established business semantics merely for presentation.
+
+Do not introduce cloud infrastructure, paid services, large frameworks, or new architectural scope unless repository inspection reveals a genuine blocking red flag.
+
+Prefer final documentation, reproducible demo flow, architecture explanation, setup clarity, portfolio presentation, and interview readiness over new platform features.
+
+Do not reopen completed Sprint 0–14 implementation unless a real regression or contradiction is found during repository inspection.
