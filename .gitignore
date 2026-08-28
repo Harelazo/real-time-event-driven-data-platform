@@ -27,4 +27,7 @@ data/
 .vscode/
 .idea/
 
-*.egg-info/ 
+*.egg-info/
+# Internal project files
+bull.md/
+PROJECT_MASTER_GUIDE.md

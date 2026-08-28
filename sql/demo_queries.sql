@@ -1,5 +1,4 @@
--- Sprint 9 — DuckDB Analytics Demo
-
+-- DuckDB Analytics Demo
 
 -- 1. Raw records vs unique logical events
 

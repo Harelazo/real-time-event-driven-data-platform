@@ -39,6 +39,10 @@ Data Quality
 Local Streamlit Dashboard
 ```
 
+### Event & Data Flow
+
+![Event and Data Flow](docs/diagrams/event-data-flow.png)
+
 Invalid or unsupported events follow a separate path:
 
 ```text
@@ -80,8 +84,9 @@ deterministic downstream deduplication
 It does **not** claim exactly-once processing.
 
 ---
-
 ## Architecture
+![System Architecture](docs/diagrams/architecture.png)
+
 
 The platform separates event generation, transport, validation, storage, analytical transformation, quality checks, and presentation.
 
@@ -262,6 +267,11 @@ silent loss of unique logical data
 The duplicate is handled downstream rather than hidden at ingestion time.
 
 ---
+
+### Failure and Replay Flow
+
+![At-Least-Once Failure and Replay Flow](docs/diagrams/failure-replay-flow.png)
+
 
 ## Dead-Letter Queue
 
@@ -521,6 +531,9 @@ shipment_after_cancellation
 
 ## Offline Replay / Backfill
 
+![Offline Replay and Backfill Flow](docs/diagrams/offline-backfill-flow.png)
+
+
 The project supports rebuilding downstream analytical state from already persisted Bronze Parquet.
 
 This path does not require Kafka by default.
@@ -750,7 +763,7 @@ Failure injection options are included so important processing boundaries can be
 | Area                   | Technology       |
 | ---------------------- | ---------------- |
 | Language               | Python 3.14      |
-| Event Streaming        | Apache Kafka 4.3 |
+| Event Streaming        | Apache Kafka 4.3.1 |
 | Kafka Client           | confluent-kafka  |
 | Contracts / Validation | Pydantic         |
 | Columnar Storage       | Apache Parquet   |
@@ -1204,11 +1217,11 @@ Those are intentionally outside the scope of this zero-cost portfolio project.
 
 ---
 
-## Project 3 vs Project 4
+## Why Event-Driven Instead of Batch
 
-The previous portfolio project focuses primarily on a scheduled batch data warehouse.
+Batch and event-driven data platforms solve different engineering problems.
 
-This project demonstrates a different set of engineering problems:
+This project focuses on the challenges introduced by event-driven processing:
 
 ```text
 Scheduled Batch Pipeline
@@ -1216,7 +1229,7 @@ vs
 Event-Driven Streaming Pipeline
 ```
 
-Project 4 adds concepts including:
+The event-driven architecture introduces concepts including:
 
 ```text
 Kafka partitions

@@ -582,7 +582,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--group-id",
         type=str,
-        default="sprint4-consumer-group",
+        default="orders-consumer-group",
     )
 
     parser.add_argument(

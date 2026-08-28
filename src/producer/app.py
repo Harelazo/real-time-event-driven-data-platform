@@ -1,7 +1,4 @@
-# PYTHONPATH=src python -m producer.app \
-#   --event-count 5 \
-#   --seed 99 \
-#   --generation-rate 10
+
 
 import argparse
 from time import sleep

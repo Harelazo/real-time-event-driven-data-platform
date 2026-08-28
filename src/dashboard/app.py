@@ -191,7 +191,7 @@ def main() -> None:
 
     st.dataframe(
         duplicate_table,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -200,7 +200,7 @@ def main() -> None:
     if schema_versions:
         st.dataframe(
             schema_versions,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
     else:
@@ -215,7 +215,7 @@ def main() -> None:
 
         st.dataframe(
             anomalies,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
     else:
@@ -257,7 +257,7 @@ def main() -> None:
 
     st.dataframe(
         quality["checks"],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
